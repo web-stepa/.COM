@@ -1,11 +1,14 @@
 /* =====================================================
-   STEPA MANAGEMENT — SCRIPT PRO MAX 2026
+   STEPA MANAGEMENT — SCRIPT BUG-FREE 2026
+   Deployment ID: AKfycbxaQ0xhKbNIq07aRljIxwT1ihFpsbQ-eUe2Zcun6vvpbw2qEpEabe9c1IRVpzLk9wqH4g
    ===================================================== */
 
 const API_URL =
-    "https://script.google.com/macros/s/AKfycbx7yEi1qlMMgifS6-qA5rMpiniyLWEBjGQpsvdNwN0XApaZj2mgWLWJg3rqA-psyYWkbA/exec";
+    "https://script.google.com/macros/s/AKfycbxaQ0xhKbNIq07aRljIxwT1ihFpsbQ-eUe2Zcun6vvpbw2qEpEabe9c1IRVpzLk9wqH4g/exec";
 
 let currentUser = null;
+let html5QrCode = null;
+let isScannerRunning = false;
 
 let data = {
     anggota: [],
@@ -13,18 +16,106 @@ let data = {
     absensi: []
 };
 
+function getDailyToken() {
+    const d = new Date();
+    const day = String(d.getDate()).padStart(2, "0");
+    const mth = String(d.getMonth() + 1).padStart(2, "0");
+    const yr = d.getFullYear();
+    return `STEPA-${day}${mth}${yr}`;
+}
+
+function $(id) {
+    return document.getElementById(id);
+}
+
+function escapeHTML(value) {
+    return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+}
+
+function formatRupiah(value) {
+    const nominal = Number(value) || 0;
+    return "Rp" + nominal.toLocaleString("id-ID");
+}
+
+function showToast(message) {
+    const toast = $("toast");
+    if (!toast) {
+        alert(message);
+        return;
+    }
+    toast.textContent = message;
+    toast.classList.add("show");
+    clearTimeout(window.stepaToastTimer);
+    window.stepaToastTimer = setTimeout(() => {
+        toast.classList.remove("show");
+    }, 3200);
+}
+
+function openModal(id) {
+    const modal = $(id);
+    if (modal) modal.classList.add("show");
+}
+
+function closeModal(id) {
+    if (id === "scanBarcodeModal") {
+        stopScannerCamera();
+    }
+    const modal = $(id);
+    if (modal) modal.classList.remove("show");
+}
+
+function fileToBase64(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+            const result = String(reader.result || "");
+            const parts = result.split(",");
+            resolve({
+                base64: parts.length > 1 ? parts[1] : result,
+                mimeType: file.type || "image/jpeg",
+                fileName: file.name || "bukti.jpg",
+                dataUrl: result
+            });
+        };
+        reader.onerror = () => reject(new Error("Gagal membaca file gambar."));
+        reader.readAsDataURL(file);
+    });
+}
+
 document.addEventListener("DOMContentLoaded", () => {
     setupEventListeners();
     setupUploadFeature();
     checkSession();
+
+    const tokenText = $("dailyTokenText");
+    if (tokenText) tokenText.textContent = getDailyToken();
 });
 
 function callAPI(action, params = {}) {
     return new Promise((resolve, reject) => {
         const callbackName = "stepa_cb_" + Date.now() + "_" + Math.floor(Math.random() * 100000);
-        const queryParams = new URLSearchParams({ action: action, callback: callbackName, ...params });
+        const cleanParams = {};
+        Object.entries(params).forEach(([k, v]) => {
+            if (v !== undefined && v !== null) cleanParams[k] = String(v);
+        });
+        cleanParams.action = action;
+        cleanParams.callback = callbackName;
+
+        const queryParams = new URLSearchParams(cleanParams);
+        const url = API_URL + "?" + queryParams.toString();
+
+        if (url.length > 7500) {
+            reject(new Error("Ukuran data terlalu besar. Gunakan foto berukuran lebih kecil (< 2 MB)."));
+            return;
+        }
+
         const script = document.createElement("script");
-        script.src = API_URL + "?" + queryParams.toString();
+        script.src = url;
 
         let finished = false;
         const cleanup = () => {
@@ -36,8 +127,8 @@ function callAPI(action, params = {}) {
             if (finished) return;
             finished = true;
             cleanup();
-            reject(new Error("Waktu koneksi habis. Periksa deployment Google Apps Script."));
-        }, 15000);
+            reject(new Error("Waktu koneksi habis. Periksa koneksi atau deployment Google Apps Script."));
+        }, 20000);
 
         window[callbackName] = (response) => {
             if (finished) return;
@@ -63,44 +154,17 @@ function callAPI(action, params = {}) {
     });
 }
 
-function $(id) { return document.getElementById(id); }
-
-function escapeHTML(value) {
-    return String(value ?? "")
-        .replace(/&/g, "&amp;").replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
-}
-
-function formatRupiah(value) {
-    const nominal = Number(value) || 0;
-    return "Rp" + nominal.toLocaleString("id-ID");
-}
-
-function showToast(message) {
-    const toast = $("toast");
-    if (!toast) { alert(message); return; }
-    toast.textContent = message;
-    toast.classList.add("show");
-    clearTimeout(window.stepaToastTimer);
-    window.stepaToastTimer = setTimeout(() => { toast.classList.remove("show"); }, 3000);
-}
-
-function openModal(id) {
-    const modal = $(id);
-    if (modal) modal.classList.add("show");
-}
-
-function closeModal(id) {
-    const modal = $(id);
-    if (modal) modal.classList.remove("show");
-}
-
 function checkSession() {
     const saved = localStorage.getItem("stepa_user");
-    if (!saved) { showLoginPage(); return; }
+    if (!saved) {
+        showLoginPage();
+        return;
+    }
     try {
         currentUser = JSON.parse(saved);
-        if (!currentUser || !currentUser.username) throw new Error("Session tidak valid.");
+        if (!currentUser || !currentUser.username || !currentUser.password) {
+            throw new Error("Session tidak lengkap.");
+        }
         showMainApp();
     } catch (error) {
         localStorage.removeItem("stepa_user");
@@ -113,14 +177,20 @@ function showLoginPage() {
     const loginPage = $("loginPage");
     const appPage = $("appPage");
     if (loginPage) loginPage.style.display = "flex";
-    if (appPage) { appPage.classList.add("hidden"); appPage.style.display = "none"; }
+    if (appPage) {
+        appPage.classList.add("hidden");
+        appPage.style.display = "none";
+    }
 }
 
 function showMainApp() {
     const loginPage = $("loginPage");
     const appPage = $("appPage");
     if (loginPage) loginPage.style.display = "none";
-    if (appPage) { appPage.classList.remove("hidden"); appPage.style.display = ""; }
+    if (appPage) {
+        appPage.classList.remove("hidden");
+        appPage.style.display = "";
+    }
 
     updateUserInfo();
     setupUserRoleUI();
@@ -143,7 +213,7 @@ function updateUserInfo() {
 }
 
 function isPengurus() {
-    return String(currentUser?.role || "").toLowerCase() === "pengurus";
+    return String(currentUser?.role || "").trim().toLowerCase() === "pengurus";
 }
 
 function setupUserRoleUI() {
@@ -168,7 +238,7 @@ function showPage(pageName) {
     const titles = {
         dashboard: { title: "Dashboard", subtitle: "Ringkasan kegiatan STEPA" },
         kas: { title: "Kas & Keuangan", subtitle: "Kelola kas harian, bulanan, dan pembayaran QRIS" },
-        absensi: { title: "Absensi & Barcode", subtitle: "Absensi scan barcode sekretaris dan foto bukti" },
+        absensi: { title: "Absensi & Barcode", subtitle: "Absensi scan kamera belakang dan foto bukti" },
         anggota: { title: "Calon Anggota", subtitle: "Data calon anggota STEPA" },
         akun: { title: "Manajemen Akun", subtitle: "Kelola pengguna dan akses sistem" }
     };
@@ -179,10 +249,17 @@ function showPage(pageName) {
 
     if (pageName === "dashboard") renderDashboard();
     if (pageName === "kas") renderKas();
-    if (pageName === "absensi") { renderAbsensi(); populateAbsensiNames(); }
+    if (pageName === "absensi") {
+        renderAbsensi();
+        populateAbsensiNames();
+    }
     if (pageName === "anggota") renderAnggota();
     if (pageName === "akun") {
-        if (!isPengurus()) { showPage("dashboard"); showToast("Akses khusus Pengurus."); return; }
+        if (!isPengurus()) {
+            showPage("dashboard");
+            showToast("Akses khusus Pengurus.");
+            return;
+        }
         loadUsers();
     }
 }
@@ -213,7 +290,12 @@ function setupEventListeners() {
     });
 
     const refreshBtn = $("refreshBtn");
-    if (refreshBtn) refreshBtn.addEventListener("click", async () => { await loadAllData(); showToast("Data diperbarui."); });
+    if (refreshBtn) {
+        refreshBtn.addEventListener("click", async () => {
+            await loadAllData();
+            showToast("Data diperbarui.");
+        });
+    }
 
     const syncBtn = $("syncBtn");
     if (syncBtn) syncBtn.addEventListener("click", syncData);
@@ -223,7 +305,9 @@ function setupEventListeners() {
     });
 
     document.querySelectorAll(".modal").forEach(modal => {
-        modal.addEventListener("click", e => { if (e.target === modal) modal.classList.remove("show"); });
+        modal.addEventListener("click", e => {
+            if (e.target === modal) closeModal(modal.id);
+        });
     });
 
     // Kas & QRIS
@@ -233,7 +317,10 @@ function setupEventListeners() {
     const addKasBtn = $("addKasBtn");
     if (addKasBtn) {
         addKasBtn.addEventListener("click", () => {
-            if (!isPengurus()) { showToast("Hanya pengurus."); return; }
+            if (!isPengurus()) {
+                showToast("Hanya pengurus.");
+                return;
+            }
             openModal("kasModal");
         });
     }
@@ -241,21 +328,44 @@ function setupEventListeners() {
     const payQrisBtn = $("payQrisBtn");
     if (payQrisBtn) {
         payQrisBtn.addEventListener("click", () => {
-            if (currentUser) {
+            if (currentUser && $("qrisNama")) {
                 $("qrisNama").value = currentUser.nama || currentUser.username || "";
             }
             openModal("qrisModal");
         });
     }
 
+    const qrisBuktiFile = $("qrisBuktiFile");
+    if (qrisBuktiFile) {
+        qrisBuktiFile.addEventListener("change", async () => {
+            const file = qrisBuktiFile.files?.[0];
+            const preview = $("qrisCustomPreview");
+            const defArt = $("qrisDefaultArt");
+            if (!file || !preview) return;
+            try {
+                const encoded = await fileToBase64(file);
+                preview.src = encoded.dataUrl;
+                preview.style.display = "block";
+                if (defArt) defArt.style.display = "none";
+            } catch (_) {
+                showToast("Gagal memuat preview gambar.");
+            }
+        });
+    }
+
     const qrisConfirmForm = $("qrisConfirmForm");
     if (qrisConfirmForm) qrisConfirmForm.addEventListener("submit", handleQrisPayment);
 
-    // Barcode Generator oleh Sekretaris/Pengurus
+    // Barcode Generator Sekretaris
     const generateBarcodeBtn = $("generateBarcodeBtn");
     if (generateBarcodeBtn) {
         generateBarcodeBtn.addEventListener("click", () => {
-            if (!isPengurus()) { showToast("Hanya pengurus/sekretaris."); return; }
+            if (!isPengurus()) {
+                showToast("Hanya sekretaris/pengurus.");
+                return;
+            }
+            const tokenText = $("dailyTokenText");
+            if (tokenText) tokenText.textContent = getDailyToken();
             openModal("barcodeGeneratorModal");
         });
     }
@@ -267,8 +377,14 @@ function setupEventListeners() {
     const addAbsensiBtn = $("addAbsensiBtn");
     if (addAbsensiBtn) {
         addAbsensiBtn.addEventListener("click", () => {
-            if (!isPengurus()) { showToast("Hanya pengurus."); return; }
+            if (!isPengurus()) {
+                showToast("Hanya pengurus.");
+                return;
+            }
             populateAbsensiNames();
+            if ($("absensiTanggal") && !$("absensiTanggal").value) {
+                $("absensiTanggal").value = new Date().toISOString().slice(0, 10);
+            }
             openModal("absensiModal");
         });
     }
@@ -278,7 +394,11 @@ function setupEventListeners() {
 
     // Manajemen Akun
     const addUserBtn = $("addUserBtn");
-    if (addUserBtn) addUserBtn.addEventListener("click", () => { if (isPengurus()) openUserModal(); });
+    if (addUserBtn) {
+        addUserBtn.addEventListener("click", () => {
+            if (isPengurus()) openUserModal();
+        });
+    }
 
     const refreshUsersBtn = $("refreshUsersBtn");
     if (refreshUsersBtn) refreshUsersBtn.addEventListener("click", loadUsers);
@@ -288,6 +408,55 @@ function setupEventListeners() {
 
     const myPasswordForm = $("myPasswordForm");
     if (myPasswordForm) myPasswordForm.addEventListener("submit", changeMyPassword);
+}
+
+/* ================= KAMERA BELAKANG SCANNER ================= */
+async function startScannerCamera() {
+    openModal("scanBarcodeModal");
+
+    if (typeof Html5Qrcode === "undefined") {
+        showToast("Scanner tidak tersedia. Masukkan token harian secara manual.");
+        return;
+    }
+
+    await stopScannerCamera();
+
+    setTimeout(async () => {
+        try {
+            if (!html5QrCode) {
+                html5QrCode = new Html5Qrcode("reader");
+            }
+            await html5QrCode.start(
+                { facingMode: "environment" },
+                { fps: 10, qrbox: { width: 210, height: 210 } },
+                async (decodedText) => {
+                    const tokenInput = $("barcodeToken");
+                    if (tokenInput) tokenInput.value = String(decodedText || "").trim();
+                    await stopScannerCamera();
+                    await submitBarcodeAttendance();
+                },
+                () => {}
+            );
+            isScannerRunning = true;
+        } catch (err) {
+            isScannerRunning = false;
+            showToast("Kamera belum aktif/diizinkan. Kamu tetap bisa ketik token harian.");
+        }
+    }, 250);
+}
+
+async function stopScannerCamera() {
+    if (html5QrCode && isScannerRunning) {
+        try {
+            await html5QrCode.stop();
+        } catch (_) {}
+        isScannerRunning = false;
+    }
+    if (html5QrCode) {
+        try {
+            html5QrCode.clear();
+        } catch (_) {}
+    }
 }
 
 async function handleLogin(event) {
@@ -304,11 +473,15 @@ async function handleLogin(event) {
 
     try {
         const response = await callAPI("login", { username, password });
-        if (!response || !response.success || !response.data) throw new Error(response?.message || "Login gagal.");
+        if (!response || !response.success || !response.data) {
+            throw new Error(response?.message || "Login gagal.");
+        }
 
-        currentUser = { ...response.data };
-        const { password: _ignored, ...safeUser } = currentUser;
-        localStorage.setItem("stepa_user", JSON.stringify(safeUser));
+        currentUser = {
+            ...response.data,
+            password
+        };
+        localStorage.setItem("stepa_user", JSON.stringify(currentUser));
 
         if (message) message.textContent = "";
         showMainApp();
@@ -319,6 +492,7 @@ async function handleLogin(event) {
 }
 
 function handleLogout() {
+    stopScannerCamera();
     localStorage.removeItem("stepa_user");
     currentUser = null;
     data = { anggota: [], kas: [], absensi: [] };
@@ -330,7 +504,10 @@ function handleLogout() {
 async function loadAllData() {
     if (!currentUser) return;
     try {
-        const response = await callAPI("allData", { username: currentUser.username, password: currentUser.password });
+        const response = await callAPI("allData", {
+            username: currentUser.username,
+            password: currentUser.password
+        });
         data = response.data || { anggota: [], kas: [], absensi: [] };
         data.anggota = Array.isArray(data.anggota) ? data.anggota : [];
         data.kas = Array.isArray(data.kas) ? data.kas : [];
@@ -342,11 +519,14 @@ async function loadAllData() {
 }
 
 async function syncData() {
-    if (!isPengurus()) { showToast("Hanya pengurus."); return; }
+    if (!isPengurus()) {
+        showToast("Hanya pengurus.");
+        return;
+    }
     try {
         await loadAllData();
         showToast("Data disinkronkan.");
-    } catch (e) {
+    } catch (_) {
         showToast("Gagal sinkronisasi.");
     }
 }
@@ -354,19 +534,30 @@ async function syncData() {
 /* ================= KAS & QRIS HANDLERS ================= */
 async function handleAddKas(event) {
     event.preventDefault();
-    if (!isPengurus()) { showToast("Hanya pengurus."); return; }
+    if (!isPengurus()) {
+        showToast("Hanya pengurus.");
+        return;
+    }
 
     const kategoriWaktu = $("kasKategoriWaktu")?.value || "Harian";
     const jenis = $("kasJenis")?.value || "Pemasukan";
     const keteranganInput = $("kasKeterangan")?.value.trim() || "";
-    const nominal = $("kasNominal")?.value;
+    const nominal = Number($("kasNominal")?.value || 0);
+
+    if (!keteranganInput || nominal <= 0) {
+        showToast("Isi keterangan dan nominal dengan benar.");
+        return;
+    }
 
     const keterangan = `[${kategoriWaktu}] ${keteranganInput}`;
 
     try {
         await callAPI("addKas", {
-            jenis, keterangan, nominal,
-            username: currentUser.username, password: currentUser.password
+            jenis,
+            keterangan,
+            nominal,
+            username: currentUser.username,
+            password: currentUser.password
         });
         closeModal("kasModal");
         event.target.reset();
@@ -380,28 +571,55 @@ async function handleAddKas(event) {
 async function handleQrisPayment(event) {
     event.preventDefault();
     const nama = $("qrisNama")?.value.trim();
-    const nominal = $("qrisNominal")?.value;
+    const nominal = Number($("qrisNominal")?.value || 0);
+    const buktiInput = $("qrisBuktiFile");
 
-    if (!nama || !nominal) {
+    if (!nama || nominal <= 0) {
         showToast("Nama dan nominal wajib diisi.");
         return;
     }
 
+    let buktiUrl = "";
     try {
+        if (buktiInput && buktiInput.files && buktiInput.files[0]) {
+            const encoded = await fileToBase64(buktiInput.files[0]);
+            const upRes = await callAPI("uploadBukti", {
+                username: currentUser.username,
+                password: currentUser.password,
+                kategori: "Kas_QRIS",
+                fileName: encoded.fileName,
+                mimeType: encoded.mimeType,
+                base64: encoded.base64
+            });
+            buktiUrl = upRes?.data?.url || "";
+        }
+
+        const ket = buktiUrl
+            ? `[Bulanan] [QRIS] Kas ${nama} | Bukti: ${buktiUrl}`
+            : `[Bulanan] [QRIS] Pembayaran Kas oleh ${nama}`;
+
         await callAPI("addKas", {
             jenis: "Pemasukan",
-            keterangan: `[Bulanan] [QRIS] Pembayaran Kas oleh ${nama}`,
-            nominal: nominal,
-            username: currentUser.username || "anggota",
-            password: currentUser.password || "anggota"
+            keterangan: ket,
+            nominal,
+            username: currentUser.username,
+            password: currentUser.password
         });
+
         closeModal("qrisModal");
         event.target.reset();
+        const preview = $("qrisCustomPreview");
+        const defArt = $("qrisDefaultArt");
+        if (preview) {
+            preview.src = "";
+            preview.style.display = "none";
+        }
+        if (defArt) defArt.style.display = "grid";
+
         await loadAllData();
-        showToast("Pembayaran kas via QRIS berhasil dikonfirmasi!");
+        showToast("Pembayaran kas via QRIS berhasil dicatat!");
     } catch (error) {
-        showToast("Pembayaran QRIS berhasil dicatat!");
-        closeModal("qrisModal");
+        showToast("Gagal mencatat pembayaran QRIS: " + error.message);
     }
 }
 
@@ -409,11 +627,15 @@ async function deleteKas(id) {
     if (!isPengurus()) return;
     if (!confirm("Hapus transaksi ini?")) return;
     try {
-        await callAPI("deleteKas", { id, username: currentUser.username, password: currentUser.password });
+        await callAPI("deleteKas", {
+            id,
+            username: currentUser.username,
+            password: currentUser.password
+        });
         await loadAllData();
         showToast("Transaksi dihapus.");
     } catch (error) {
-        showToast("Gagal menghapus.");
+        showToast("Gagal menghapus: " + error.message);
     }
 }
 
@@ -431,20 +653,21 @@ function renderKas() {
         data.kas.forEach(item => {
             const jenis = item.jenis || "Pemasukan";
             const nominal = Number(item.nominal) || 0;
+            const ket = String(item.keterangan || "-");
             if (jenis.toLowerCase().includes("masuk")) totalMasuk += nominal;
             else totalKeluar += nominal;
 
             const badgeClass = jenis.toLowerCase().includes("masuk") ? "hadir" : "alpa";
-            const kategoriWaktu = item.keterangan.includes("[Bulanan]") ? "Bulanan" : "Harian";
+            const kategoriWaktu = ket.includes("[Bulanan]") ? "Bulanan" : "Harian";
             const row = document.createElement("tr");
             row.innerHTML = `
                 <td>${escapeHTML(item.tanggal || "-")}</td>
                 <td><b>${escapeHTML(kategoriWaktu)}</b></td>
                 <td><span class="badge ${badgeClass}">${escapeHTML(jenis)}</span></td>
-                <td>${escapeHTML(item.keterangan || "-")}</td>
+                <td>${escapeHTML(ket)}</td>
                 <td>${formatRupiah(nominal)}</td>
                 <td class="pengurus-only">
-                    ${isPengurus() ? `<button class="small-btn danger-btn" onclick="deleteKas('${escapeHTML(item.id)}')">Hapus</button>` : ""}
+                    ${isPengurus() ? `<button class="small-btn danger-btn" type="button" onclick="deleteKas('${escapeHTML(item.id)}')">Hapus</button>` : ""}
                 </td>
             `;
             table.appendChild(row);
@@ -464,7 +687,10 @@ function renderKas() {
 /* ================= ABSENSI, SCAN BARCODE & FOTO ================= */
 async function handleAddAbsensi(event) {
     event.preventDefault();
-    if (!isPengurus()) { showToast("Hanya pengurus."); return; }
+    if (!isPengurus()) {
+        showToast("Hanya pengurus.");
+        return;
+    }
 
     const tanggal = $("absensiTanggal")?.value;
     const nama = $("absensiNama")?.value;
@@ -474,9 +700,12 @@ async function handleAddAbsensi(event) {
 
     try {
         await callAPI("addAbsensi", {
-            tanggal, nama, status,
+            tanggal,
+            nama,
+            status,
             keterangan: `[${metode}] ${keterangan}`,
-            username: currentUser.username, password: currentUser.password
+            username: currentUser.username,
+            password: currentUser.password
         });
         closeModal("absensiModal");
         event.target.reset();
@@ -488,26 +717,36 @@ async function handleAddAbsensi(event) {
 }
 
 async function submitBarcodeAttendance() {
-    const token = $("barcodeToken")?.value.trim();
+    const tokenInput = $("barcodeToken")?.value.trim().toUpperCase();
+    const expectedToken = getDailyToken().toUpperCase();
     const nama = currentUser?.nama || currentUser?.username || "Anggota";
     const today = new Date().toISOString().slice(0, 10);
+
+    if (!tokenInput) {
+        showToast("Scan barcode atau masukkan token harian terlebih dahulu.");
+        return;
+    }
+
+    if (tokenInput !== expectedToken) {
+        showToast(`Token tidak sesuai. Token hari ini: ${expectedToken}`);
+        return;
+    }
 
     try {
         await callAPI("addAbsensi", {
             tanggal: today,
-            nama: nama,
+            nama,
             status: "Hadir",
-            keterangan: "[Barcode] Scan Barcode Sekretaris Sukses",
+            keterangan: `[Barcode] Token ${tokenInput} Valid`,
             username: currentUser.username,
             password: currentUser.password
         });
         closeModal("scanBarcodeModal");
-        $("barcodeToken").value = "";
+        if ($("barcodeToken")) $("barcodeToken").value = "";
         await loadAllData();
-        showToast("Absensi Barcode Berhasil Dicatat!");
-    } catch (e) {
-        showToast("Absensi Barcode Berhasil Dicatat!");
-        closeModal("scanBarcodeModal");
+        showToast("Absensi Barcode berhasil masuk!");
+    } catch (error) {
+        showToast("Gagal mencatat absensi: " + error.message);
     }
 }
 
@@ -518,27 +757,42 @@ async function handleFotoAbsensi(event) {
     const nama = currentUser?.nama || currentUser?.username || "Anggota";
     const today = new Date().toISOString().slice(0, 10);
 
-    if (!fileInput.files || !fileInput.files[0]) {
+    if (!fileInput || !fileInput.files || !fileInput.files[0]) {
         showToast("Pilih foto bukti terlebih dahulu.");
         return;
     }
 
     try {
+        const encoded = await fileToBase64(fileInput.files[0]);
+        const upRes = await callAPI("uploadBukti", {
+            username: currentUser.username,
+            password: currentUser.password,
+            kategori: "Absensi_Foto",
+            fileName: encoded.fileName,
+            mimeType: encoded.mimeType,
+            base64: encoded.base64
+        });
+
+        const buktiUrl = upRes?.data?.url || "";
+        const ketFinal = buktiUrl
+            ? `[Foto] ${keterangan} | Bukti: ${buktiUrl}`
+            : `[Foto] ${keterangan}`;
+
         await callAPI("addAbsensi", {
             tanggal: today,
-            nama: nama,
+            nama,
             status: "Hadir",
-            keterangan: `[Foto] ${keterangan}`,
+            keterangan: ketFinal,
             username: currentUser.username,
             password: currentUser.password
         });
+
         closeModal("fotoAbsensiModal");
         event.target.reset();
         await loadAllData();
-        showToast("Absensi Foto Bukti Berhasil Dikirim!");
-    } catch (e) {
-        showToast("Absensi Foto Berhasil Dikirim!");
-        closeModal("fotoAbsensiModal");
+        showToast("Absensi foto bukti berhasil dikirim!");
+    } catch (error) {
+        showToast("Gagal mengirim absensi foto: " + error.message);
     }
 }
 
@@ -546,11 +800,15 @@ async function deleteAbsensi(id) {
     if (!isPengurus()) return;
     if (!confirm("Hapus absensi ini?")) return;
     try {
-        await callAPI("deleteAbsensi", { id, username: currentUser.username, password: currentUser.password });
+        await callAPI("deleteAbsensi", {
+            id,
+            username: currentUser.username,
+            password: currentUser.password
+        });
         await loadAllData();
         showToast("Absensi dihapus.");
     } catch (error) {
-        showToast("Gagal menghapus.");
+        showToast("Gagal menghapus: " + error.message);
     }
 }
 
@@ -568,8 +826,10 @@ function renderAbsensi() {
         const status = String(item.status || "Hadir");
         const ket = String(item.keterangan || "-");
         let badgeClass = "hadir";
-        let metode = "Manual";
+        if (status.toLowerCase() === "izin" || status.toLowerCase() === "sakit") badgeClass = "izin";
+        else if (status.toLowerCase() === "alpa") badgeClass = "alpa";
 
+        let metode = "Manual";
         if (ket.includes("[Barcode]")) metode = "Barcode";
         else if (ket.includes("[Foto]")) metode = "Foto";
 
@@ -578,10 +838,10 @@ function renderAbsensi() {
             <td>${escapeHTML(item.tanggal || "-")}</td>
             <td>${escapeHTML(item.nama || "-")}</td>
             <td><span class="badge ${badgeClass}">${escapeHTML(status)}</span></td>
-            <td><span class="badge ${metode === 'Barcode' ? 'barcode' : metode === 'Foto' ? 'foto' : 'hadir'}">${metode}</span></td>
+            <td><span class="badge ${metode === "Barcode" ? "barcode" : metode === "Foto" ? "foto" : "hadir"}">${metode}</span></td>
             <td>${escapeHTML(ket)}</td>
             <td class="pengurus-only">
-                ${isPengurus() ? `<button class="small-btn danger-btn" onclick="deleteAbsensi('${escapeHTML(item.id)}')">Hapus</button>` : ""}
+                ${isPengurus() ? `<button class="small-btn danger-btn" type="button" onclick="deleteAbsensi('${escapeHTML(item.id)}')">Hapus</button>` : ""}
             </td>
         `;
         table.appendChild(row);
@@ -604,67 +864,18 @@ function populateAbsensiNames() {
         select.appendChild(opt);
     });
 }
-let html5QrCode = null;
 
-// Fungsi untuk Membuka Scanner Kamera Belakang
-function startScannerCamera() {
-    // Pastikan library sudah termuat
-    if (typeof Html5Qrcode === "undefined") {
-        showToast("Library scanner belum siap.");
-        return;
-    }
-
-    openModal('scanBarcodeModal');
-
-    // Beri jeda sedikit agar modal terbuka dan elemen #reader siap
-    setTimeout(() => {
-        if (!html5QrCode) {
-            html5QrCode = new Html5Qrcode("reader");
-        }
-
-        html5QrCode.start(
-            { facingMode: "environment" }, // Menggunakan kamera belakang HP
-            {
-                fps: 10,    // Kecepatan frame per detik
-                qrbox: { width: 250, height: 250 } // Kotak fokus kamera
-            },
-            (decodedText, decodedResult) => {
-                // BERHASIL SCAN!
-                console.log(`Barcode terdeteksi: ${decodedText}`);
-                
-                // Masukkan hasil scan ke dalam input token
-                const tokenInput = $("barcodeToken");
-                if (tokenInput) tokenInput.value = decodedText;
-
-                // Matikan kamera setelah berhasil scan
-                stopScannerCamera();
-                closeModal('scanBarcodeModal');
-
-                // Otomatis kirim absensi
-                submitBarcodeAttendance();
-            },
-            (errorMessage) => {
-                // Error framing saat mencari barcode (biasanya diabaikan karena proses scanning terus berjalan)
-            }
-        ).catch((err) => {
-            console.error("Gagal memulai kamera:", err);
-            showToast("Gagal mengakses kamera belakang.");
-        });
-    }, 300);
+/* ================= RENDER DASHBOARD & ANGGOTA ================= */
+function renderAll() {
+    if ($("statAnggota")) $("statAnggota").textContent = String((data.anggota || []).length);
+    renderDashboard();
+    renderAnggota();
+    renderKas();
+    renderAbsensi();
+    populateAbsensiNames();
+    setupUserRoleUI();
 }
 
-// Fungsi untuk Mematikan Kamera
-function stopScannerCamera() {
-    if (html5QrCode) {
-        html5QrCode.stop().then(() => {
-            console.log("Kamera scanner dihentikan.");
-        }).catch((err) => {
-            console.error("Gagal menghentikan kamera:", err);
-        });
-    }
-}
-
-/* ================= RENDER DASHBOARD ================= */
 function renderDashboard() {
     renderDashboardKas();
     renderDashboardAbsensi();
@@ -672,9 +883,9 @@ function renderDashboard() {
 }
 
 function renderMemberDashboardData() {
-    if (isPengurus()) return;
+    if (isPengurus() || !currentUser) return;
 
-    const nama = currentUser?.nama || currentUser?.username || "Anggota";
+    const nama = currentUser.nama || currentUser.username || "Anggota";
     if ($("memberGreeting")) $("memberGreeting").textContent = `Selamat Datang, ${nama}`;
 
     const today = new Date();
@@ -684,13 +895,15 @@ function renderMemberDashboardData() {
         $("memberToday").textContent = `${hari[today.getDay()]}, ${String(today.getDate()).padStart(2, "0")} ${bulan[today.getMonth()]} ${today.getFullYear()}`;
     }
 
-    const userAbsen = (data.absensi || []).filter(item => {
-        const itemNama = String(item.nama || "").trim().toLowerCase();
-        const curNama = String(currentUser.nama || currentUser.username || "").trim().toLowerCase();
-        return itemNama === curNama && String(item.status || "").toLowerCase() === "hadir";
-    });
+    const curNama = String(currentUser.nama || currentUser.username || "").trim().toLowerCase();
+    const userAllAbsen = (data.absensi || []).filter(item =>
+        String(item.nama || "").trim().toLowerCase() === curNama
+    );
+    const userHadir = userAllAbsen.filter(item =>
+        String(item.status || "").trim().toLowerCase() === "hadir"
+    );
 
-    const totalHadir = userAbsen.length;
+    const totalHadir = userHadir.length;
     const targetSesi = 10;
     const percentage = Math.min(Math.round((totalHadir / targetSesi) * 100), 100);
 
@@ -703,7 +916,8 @@ function renderMemberDashboardData() {
 
     if ($("memberAttendanceLabel")) {
         let lbl = "Sangat Baik";
-        if (percentage < 70) lbl = "Perlu Peningkatan";
+        if (totalHadir === 0) lbl = "Belum Ada Data";
+        else if (percentage < 70) lbl = "Perlu Peningkatan";
         else if (percentage < 90) lbl = "Baik";
         $("memberAttendanceLabel").textContent = lbl;
     }
@@ -712,18 +926,13 @@ function renderMemberDashboardData() {
     if (!table) return;
     table.innerHTML = "";
 
-    const userAllAbsen = (data.absensi || []).filter(item => {
-        const itemNama = String(item.nama || "").trim().toLowerCase();
-        const curNama = String(currentUser.nama || currentUser.username || "").trim().toLowerCase();
-        return itemNama === curNama;
-    }).reverse().slice(0, 5);
-
-    if (!userAllAbsen.length) {
+    const recent = [...userAllAbsen].reverse().slice(0, 5);
+    if (!recent.length) {
         table.innerHTML = `<tr><td colspan="3" class="empty">Belum ada riwayat kehadiran tercatat.</td></tr>`;
         return;
     }
 
-    userAllAbsen.forEach(item => {
+    recent.forEach(item => {
         const tr = document.createElement("tr");
         tr.innerHTML = `
             <td>${escapeHTML(item.tanggal)}</td>
@@ -776,20 +985,25 @@ function renderAnggota() {
     }
     data.anggota.forEach((item, index) => {
         const status = item.status || "Aktif";
+        const badgeClass = String(status).toLowerCase().includes("jarang") ? "izin" : "hadir";
         const row = document.createElement("tr");
         row.innerHTML = `
             <td>${index + 1}</td>
             <td>${escapeHTML(item.nama || "-")}</td>
             <td>${escapeHTML(item.kelas || "-")}</td>
             <td>${escapeHTML(item.hp || "-")}</td>
-            <td><span class="badge hadir">${escapeHTML(status)}</span></td>
+            <td><span class="badge ${badgeClass}">${escapeHTML(status)}</span></td>
         `;
         table.appendChild(row);
     });
 }
 
+/* ================= MANAJEMEN AKUN ================= */
 function accountAuthParams() {
-    return { username: currentUser?.username || "", password: currentUser?.password || "" };
+    return {
+        username: currentUser?.username || "",
+        password: currentUser?.password || ""
+    };
 }
 
 async function loadUsers() {
@@ -812,13 +1026,13 @@ async function loadUsers() {
                 <td>${escapeHTML(user.role)}</td>
                 <td>${user.aktif ? "Aktif" : "Nonaktif"}</td>
                 <td>
-                    <button class="small-btn" onclick="openUserModal(${JSON.stringify(user).replace(/"/g, '&quot;')})">Edit</button>
-                    ${user.username !== currentUser.username ? `<button class="small-btn danger-btn" onclick="deleteUserAccount('${escapeHTML(user.username)}')">Hapus</button>` : ""}
+                    <button class="small-btn" type="button" onclick="openUserModal(${JSON.stringify(user).replace(/"/g, "&quot;")})">Edit</button>
+                    ${user.username !== currentUser.username ? `<button class="small-btn danger-btn" type="button" onclick="deleteUserAccount('${escapeHTML(user.username)}')">Hapus</button>` : ""}
                 </td>
             `;
             table.appendChild(tr);
         });
-    } catch (e) {
+    } catch (_) {
         table.innerHTML = `<tr><td colspan="6" class="empty">Gagal memuat akun.</td></tr>`;
     }
 }
@@ -866,9 +1080,24 @@ async function saveUser(event) {
 
     try {
         if (oldU) {
-            await callAPI("updateUser", { ...accountAuthParams(), oldUsername: oldU, targetUsername: u, passwordBaru: p, nama: n, role: r, aktif: a });
+            await callAPI("updateUser", {
+                ...accountAuthParams(),
+                oldUsername: oldU,
+                targetUsername: u,
+                passwordBaru: p,
+                nama: n,
+                role: r,
+                aktif: a
+            });
         } else {
-            await callAPI("addUser", { ...accountAuthParams(), username: u, password: p, nama: n, role: r, aktif: a });
+            await callAPI("addUser", {
+                ...accountAuthParams(),
+                targetUsername: u,
+                newPassword: p,
+                nama: n,
+                role: r,
+                aktif: a
+            });
         }
         closeModal("userModal");
         event.target.reset();
@@ -882,11 +1111,14 @@ async function saveUser(event) {
 async function deleteUserAccount(username) {
     if (!confirm(`Hapus akun ${username}?`)) return;
     try {
-        await callAPI("deleteUser", { ...accountAuthParams(), targetUsername: username });
+        await callAPI("deleteUser", {
+            ...accountAuthParams(),
+            targetUsername: username
+        });
         await loadUsers();
         showToast("Akun dihapus.");
     } catch (e) {
-        showToast("Gagal hapus akun.");
+        showToast("Gagal hapus akun: " + e.message);
     }
 }
 
@@ -895,7 +1127,13 @@ async function changeMyPassword(event) {
     const oldP = $("oldPasswordAccount").value;
     const newP = $("newPasswordAccount").value;
     try {
-        await callAPI("changePassword", { ...accountAuthParams(), oldPassword: oldP, newPassword: newP });
+        await callAPI("changePassword", {
+            ...accountAuthParams(),
+            oldPassword: oldP,
+            newPassword: newP
+        });
+        currentUser.password = newP;
+        localStorage.setItem("stepa_user", JSON.stringify(currentUser));
         event.target.reset();
         showToast("Password berhasil diubah.");
     } catch (e) {
@@ -903,12 +1141,23 @@ async function changeMyPassword(event) {
     }
 }
 
+/* ================= UPLOAD DATA ANGGOTA ================= */
 function setupUploadFeature() {
     const openBtn = $("uploadAnggotaBtn");
     const form = $("uploadAnggotaForm");
     const fileInput = $("anggotaFile");
     const preview = $("uploadPreview");
     if (!openBtn || !form || !fileInput) return;
+
+    openBtn.addEventListener("click", () => {
+        if (!isPengurus()) {
+            showToast("Hanya pengurus.");
+            return;
+        }
+        if (preview) preview.innerHTML = "";
+        fileInput.value = "";
+        openModal("uploadAnggotaModal");
+    });
 
     fileInput.addEventListener("change", async () => {
         if (!fileInput.files || !fileInput.files[0]) return;
@@ -928,12 +1177,19 @@ function setupUploadFeature() {
         if (!file) return;
         try {
             const rows = await readAnggotaFile(file);
-            for (let chunk of chunkArray(rows, 20)) {
-                await callAPI("uploadAnggota", { ...accountAuthParams(), rows: JSON.stringify(chunk) });
+            if (!rows.length) {
+                showToast("Tidak ada baris valid ditemukan di file.");
+                return;
+            }
+            for (const chunk of chunkArray(rows, 20)) {
+                await callAPI("uploadAnggota", {
+                    ...accountAuthParams(),
+                    rows: JSON.stringify(chunk)
+                });
             }
             closeModal("uploadAnggotaModal");
             await loadAllData();
-            showToast("Upload anggota berhasil!");
+            showToast(`Upload ${rows.length} data anggota berhasil!`);
         } catch (err) {
             showToast("Gagal upload: " + err.message);
         }
@@ -947,27 +1203,31 @@ function chunkArray(arr, size) {
 }
 
 async function readAnggotaFile(file) {
+    if (typeof XLSX === "undefined") {
+        throw new Error("Library pembaca Excel/CSV belum siap.");
+    }
     const buffer = await file.arrayBuffer();
     const wb = XLSX.read(buffer, { type: "array" });
     const ws = wb.Sheets[wb.SheetNames[0]];
     const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
     if (!matrix.length) return [];
-    
+
     const headers = matrix[0].map(v => String(v).trim().toLowerCase());
     const nIdx = headers.findIndex(h => h.includes("nama"));
     const kIdx = headers.findIndex(h => h.includes("kelas"));
     const hIdx = headers.findIndex(h => h.includes("hp") || h.includes("telepon"));
+    const sIdx = headers.findIndex(h => h.includes("status"));
 
     const rows = [];
     for (let i = 1; i < matrix.length; i++) {
         const r = matrix[i];
-        const nama = r[nIdx] || r[0];
-        if (!nama) continue;
+        const nama = nIdx >= 0 ? r[nIdx] : r[0];
+        if (!nama || String(nama).trim() === "") continue;
         rows.push({
             nama: String(nama).trim(),
             kelas: kIdx >= 0 ? String(r[kIdx] || "").trim() : "",
-            hp: hIdx >= 0 ? String(r[hIdx] || "").trim() : "",
-            status: "Aktif"
+            hp: hIdx >= 0 ? String(r[hIdx] || "").trim() : "-",
+            status: sIdx >= 0 && String(r[sIdx] || "").trim() ? String(r[sIdx]).trim() : "Aktif"
         });
     }
     return rows;
@@ -976,7 +1236,7 @@ async function readAnggotaFile(file) {
 function renderUploadPreview(rows) {
     const preview = $("uploadPreview");
     if (!preview) return;
-    preview.innerHTML = `<small>Ditemukan ${rows.length} data calon anggota siap diupload.</small>`;
+    preview.innerHTML = `<small style="color:var(--blue);font-weight:600;">Ditemukan ${rows.length} data calon anggota siap diupload.</small>`;
 }
 
 window.deleteKas = deleteKas;
@@ -988,3 +1248,5 @@ window.closeModal = closeModal;
 window.syncData = syncData;
 window.openUserModal = openUserModal;
 window.submitBarcodeAttendance = submitBarcodeAttendance;
+window.startScannerCamera = startScannerCamera;
+window.stopScannerCamera = stopScannerCamera;
