@@ -1,10 +1,10 @@
 /* =====================================================
-   STEPA MANAGEMENT — SCRIPT BUG-FREE 2026
-   Deployment ID: AKfycbx6T3EIg5wWCBdkvsYByYwAmyhHfn3zPBrjsQ73HFWGkwhrfwiUYt3Nno1unDKNRDX0PQ
+   STEPA MANAGEMENT — SCRIPT BUG-FREE 2026 (QR CODE ASLI)
+   Deployment ID: AKfycbxaQ0xhKbNIq07aRljIxwT1ihFpsbQ-eUe2Zcun6vvpbw2qEpEabe9c1IRVpzLk9wqH4g
    ===================================================== */
 
 const API_URL =
-    "https://script.google.com/macros/s/AKfycbx6T3EIg5wWCBdkvsYByYwAmyhHfn3zPBrjsQ73HFWGkwhrfwiUYt3Nno1unDKNRDX0PQ/exec";
+    "https://script.google.com/macros/s/AKfycbxaQ0xhKbNIq07aRljIxwT1ihFpsbQ-eUe2Zcun6vvpbw2qEpEabe9c1IRVpzLk9wqH4g/exec";
 
 let currentUser = null;
 let html5QrCode = null;
@@ -22,6 +22,31 @@ function getDailyToken() {
     const mth = String(d.getMonth() + 1).padStart(2, "0");
     const yr = d.getFullYear();
     return `STEPA-${day}${mth}${yr}`;
+}
+
+function renderDailyQrCode() {
+    const token = getDailyToken();
+    const tokenText = $("dailyTokenText");
+    const qrContainer = $("qrcodeCanvas");
+
+    if (tokenText) tokenText.textContent = token;
+    if (!qrContainer) return;
+
+    qrContainer.innerHTML = "";
+
+    if (typeof QRCode === "undefined") {
+        qrContainer.innerHTML = `<small style="color:var(--red);">Library QR code belum termuat.</small>`;
+        return;
+    }
+
+    new QRCode(qrContainer, {
+        text: token,
+        width: 176,
+        height: 176,
+        colorDark: "#0f172a",
+        colorLight: "#ffffff",
+        correctLevel: QRCode.CorrectLevel.M
+    });
 }
 
 function $(id) {
@@ -91,9 +116,7 @@ document.addEventListener("DOMContentLoaded", () => {
     setupEventListeners();
     setupUploadFeature();
     checkSession();
-
-    const tokenText = $("dailyTokenText");
-    if (tokenText) tokenText.textContent = getDailyToken();
+    renderDailyQrCode();
 });
 
 function callAPI(action, params = {}) {
@@ -356,7 +379,7 @@ function setupEventListeners() {
     const qrisConfirmForm = $("qrisConfirmForm");
     if (qrisConfirmForm) qrisConfirmForm.addEventListener("submit", handleQrisPayment);
 
-    // Barcode Generator Sekretaris
+    // QR Code Generator Sekretaris
     const generateBarcodeBtn = $("generateBarcodeBtn");
     if (generateBarcodeBtn) {
         generateBarcodeBtn.addEventListener("click", () => {
@@ -364,8 +387,7 @@ function setupEventListeners() {
                 showToast("Hanya sekretaris/pengurus.");
                 return;
             }
-            const tokenText = $("dailyTokenText");
-            if (tokenText) tokenText.textContent = getDailyToken();
+            renderDailyQrCode();
             openModal("barcodeGeneratorModal");
         });
     }
@@ -684,7 +706,7 @@ function renderKas() {
     setupUserRoleUI();
 }
 
-/* ================= ABSENSI, SCAN BARCODE & FOTO ================= */
+/* ================= ABSENSI, SCAN QR CODE & FOTO ================= */
 async function handleAddAbsensi(event) {
     event.preventDefault();
     if (!isPengurus()) {
@@ -723,7 +745,7 @@ async function submitBarcodeAttendance() {
     const today = new Date().toISOString().slice(0, 10);
 
     if (!tokenInput) {
-        showToast("Scan barcode atau masukkan token harian terlebih dahulu.");
+        showToast("Scan QR code atau masukkan token harian terlebih dahulu.");
         return;
     }
 
@@ -737,14 +759,14 @@ async function submitBarcodeAttendance() {
             tanggal: today,
             nama,
             status: "Hadir",
-            keterangan: `[Barcode] Token ${tokenInput} Valid`,
+            keterangan: `[Barcode] QR Token ${tokenInput} Valid`,
             username: currentUser.username,
             password: currentUser.password
         });
         closeModal("scanBarcodeModal");
         if ($("barcodeToken")) $("barcodeToken").value = "";
         await loadAllData();
-        showToast("Absensi Barcode berhasil masuk!");
+        showToast("Absensi QR Code berhasil masuk!");
     } catch (error) {
         showToast("Gagal mencatat absensi: " + error.message);
     }
@@ -1250,3 +1272,4 @@ window.openUserModal = openUserModal;
 window.submitBarcodeAttendance = submitBarcodeAttendance;
 window.startScannerCamera = startScannerCamera;
 window.stopScannerCamera = stopScannerCamera;
+window.renderDailyQrCode = renderDailyQrCode;
