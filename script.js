@@ -798,4 +798,478 @@ async function handleFotoAbsensi(event) {
         const buktiUrl = upRes?.data?.url || "";
         const ketFinal = buktiUrl
             ? `[Foto] ${keterangan} | Bukti: ${buktiUrl}`
-            :
+            : `[Foto] ${keterangan}`;
+
+        await callAPI("addAbsensi", {
+            tanggal: today,
+            nama,
+            status: "Hadir",
+            keterangan: ketFinal,
+            username: currentUser.username,
+            password: currentUser.password
+        });
+
+        closeModal("fotoAbsensiModal");
+        event.target.reset();
+        await loadAllData();
+        showToast("Absensi foto bukti berhasil dikirim!");
+    } catch (error) {
+        showToast("Gagal mengirim absensi foto: " + error.message);
+    }
+}
+
+async function deleteAbsensi(id) {
+    if (!isPengurus()) return;
+    if (!confirm("Hapus absensi ini?")) return;
+    try {
+        await callAPI("deleteAbsensi", {
+            id,
+            username: currentUser.username,
+            password: currentUser.password
+        });
+        await loadAllData();
+        showToast("Absensi dihapus.");
+    } catch (error) {
+        showToast("Gagal menghapus: " + error.message);
+    }
+}
+
+function renderAbsensi() {
+    const table = $("absensiTable");
+    if (!table) return;
+    table.innerHTML = "";
+
+    if (!data.absensi || data.absensi.length === 0) {
+        table.innerHTML = `<tr><td colspan="6" class="empty">Belum ada catatan absensi.</td></tr>`;
+        return;
+    }
+
+    data.absensi.forEach(item => {
+        const status = String(item.status || "Hadir");
+        const ket = String(item.keterangan || "-");
+        let badgeClass = "hadir";
+        if (status.toLowerCase() === "izin" || status.toLowerCase() === "sakit") badgeClass = "izin";
+        else if (status.toLowerCase() === "alpa") badgeClass = "alpa";
+
+        let metode = "Manual";
+        if (ket.includes("[Barcode]")) metode = "Barcode";
+        else if (ket.includes("[Foto]")) metode = "Foto";
+
+        const row = document.createElement("tr");
+        row.innerHTML = `
+            <td>${escapeHTML(item.tanggal || "-")}</td>
+            <td>${escapeHTML(item.nama || "-")}</td>
+            <td><span class="badge ${badgeClass}">${escapeHTML(status)}</span></td>
+            <td><span class="badge ${metode === "Barcode" ? "barcode" : metode === "Foto" ? "foto" : "hadir"}">${metode}</span></td>
+            <td>${escapeHTML(ket)}</td>
+            <td class="pengurus-only">
+                ${isPengurus() ? `<button class="small-btn danger-btn" type="button" onclick="deleteAbsensi('${escapeHTML(item.id)}')">Hapus</button>` : ""}
+            </td>
+        `;
+        table.appendChild(row);
+    });
+    setupUserRoleUI();
+}
+
+function populateAbsensiNames() {
+    const select = $("absensiNama");
+    if (!select) return;
+    select.innerHTML = `<option value="">-- Pilih Anggota --</option>`;
+    if (!data.anggota || data.anggota.length === 0) {
+        select.innerHTML = `<option value="">Belum ada data calon anggota</option>`;
+        return;
+    }
+    data.anggota.forEach(item => {
+        const opt = document.createElement("option");
+        opt.value = item.nama || "";
+        opt.textContent = `${item.nama || "-"} (${item.kelas || "-"})`;
+        select.appendChild(opt);
+    });
+}
+
+/* ================= RENDER DASHBOARD & ANGGOTA ================= */
+function renderAll() {
+    if ($("statAnggota")) $("statAnggota").textContent = String((data.anggota || []).length);
+    renderDashboard();
+    renderAnggota();
+    renderKas();
+    renderAbsensi();
+    populateAbsensiNames();
+    setupUserRoleUI();
+}
+
+function renderDashboard() {
+    renderDashboardKas();
+    renderDashboardAbsensi();
+    renderMemberDashboardData();
+}
+
+function renderMemberDashboardData() {
+    if (isPengurus() || !currentUser) return;
+
+    const nama = currentUser.nama || currentUser.username || "Anggota";
+    if ($("memberGreeting")) $("memberGreeting").textContent = `Selamat Datang, ${nama}`;
+
+    const today = new Date();
+    const hari = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+    const bulan = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+    if ($("memberToday")) {
+        $("memberToday").textContent = `${hari[today.getDay()]}, ${String(today.getDate()).padStart(2, "0")} ${bulan[today.getMonth()]} ${today.getFullYear()}`;
+    }
+
+    const curNama = String(currentUser.nama || currentUser.username || "").trim().toLowerCase();
+    const userAllAbsen = (data.absensi || []).filter(item =>
+        String(item.nama || "").trim().toLowerCase() === curNama
+    );
+    const userHadir = userAllAbsen.filter(item =>
+        String(item.status || "").trim().toLowerCase() === "hadir"
+    );
+
+    const totalHadir = userHadir.length;
+    const targetSesi = 10;
+    const percentage = Math.min(Math.round((totalHadir / targetSesi) * 100), 100);
+
+    if ($("memberAttendancePercent")) $("memberAttendancePercent").textContent = `${percentage}%`;
+    if ($("attendanceCircleText")) $("attendanceCircleText").textContent = `${percentage}%`;
+    if ($("attendanceCircle")) {
+        $("attendanceCircle").style.setProperty("--attendance-progress", `${percentage * 3.6}deg`);
+    }
+    if ($("memberHadirCount")) $("memberHadirCount").textContent = `${totalHadir} Hari`;
+
+    if ($("memberAttendanceLabel")) {
+        let lbl = "Sangat Baik";
+        if (totalHadir === 0) lbl = "Belum Ada Data";
+        else if (percentage < 70) lbl = "Perlu Peningkatan";
+        else if (percentage < 90) lbl = "Baik";
+        $("memberAttendanceLabel").textContent = lbl;
+    }
+
+    const table = $("memberRecentAttendance");
+    if (!table) return;
+    table.innerHTML = "";
+
+    const recent = [...userAllAbsen].reverse().slice(0, 5);
+    if (!recent.length) {
+        table.innerHTML = `<tr><td colspan="3" class="empty">Belum ada riwayat kehadiran tercatat.</td></tr>`;
+        return;
+    }
+
+    recent.forEach(item => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+            <td>${escapeHTML(item.tanggal)}</td>
+            <td><span class="badge hadir">${escapeHTML(item.status)}</span></td>
+            <td>${escapeHTML(item.keterangan)}</td>
+        `;
+        table.appendChild(tr);
+    });
+}
+
+function renderDashboardAbsensi() {
+    const table = $("dashboardAbsensi");
+    if (!table) return;
+    table.innerHTML = "";
+    const items = [...(data.absensi || [])].reverse().slice(0, 5);
+    if (!items.length) {
+        table.innerHTML = `<tr><td colspan="3" class="empty">Belum ada absensi.</td></tr>`;
+        return;
+    }
+    items.forEach(item => {
+        const row = document.createElement("tr");
+        row.innerHTML = `<td>${escapeHTML(item.tanggal)}</td><td>${escapeHTML(item.nama)}</td><td><span class="badge hadir">${escapeHTML(item.status)}</span></td>`;
+        table.appendChild(row);
+    });
+}
+
+function renderDashboardKas() {
+    const table = $("dashboardKas");
+    if (!table) return;
+    table.innerHTML = "";
+    const items = [...(data.kas || [])].reverse().slice(0, 5);
+    if (!items.length) {
+        table.innerHTML = `<tr><td colspan="3" class="empty">Belum ada transaksi.</td></tr>`;
+        return;
+    }
+    items.forEach(item => {
+        const row = document.createElement("tr");
+        row.innerHTML = `<td>${escapeHTML(item.tanggal)}</td><td>${escapeHTML(item.keterangan)}</td><td>${formatRupiah(item.nominal)}</td>`;
+        table.appendChild(row);
+    });
+}
+
+function renderAnggota() {
+    const table = $("anggotaTable");
+    if (!table) return;
+    table.innerHTML = "";
+    if (!data.anggota || data.anggota.length === 0) {
+        table.innerHTML = `<tr><td colspan="5" class="empty">Belum ada calon anggota.</td></tr>`;
+        return;
+    }
+    data.anggota.forEach((item, index) => {
+        const status = item.status || "Aktif";
+        const badgeClass = String(status).toLowerCase().includes("jarang") ? "izin" : "hadir";
+        const row = document.createElement("tr");
+        row.innerHTML = `
+            <td>${index + 1}</td>
+            <td>${escapeHTML(item.nama || "-")}</td>
+            <td>${escapeHTML(item.kelas || "-")}</td>
+            <td>${escapeHTML(item.hp || "-")}</td>
+            <td><span class="badge ${badgeClass}">${escapeHTML(status)}</span></td>
+        `;
+        table.appendChild(row);
+    });
+}
+
+/* ================= MANAJEMEN AKUN ================= */
+function accountAuthParams() {
+    return {
+        username: currentUser?.username || "",
+        password: currentUser?.password || ""
+    };
+}
+
+async function loadUsers() {
+    const table = $("usersTable");
+    if (!table || !isPengurus()) return;
+    try {
+        const res = await callAPI("listUsers", accountAuthParams());
+        const users = Array.isArray(res.data) ? res.data : [];
+        if (!users.length) {
+            table.innerHTML = `<tr><td colspan="6" class="empty">Belum ada akun.</td></tr>`;
+            return;
+        }
+        table.innerHTML = "";
+        users.forEach((user, idx) => {
+            const tr = document.createElement("tr");
+            tr.innerHTML = `
+                <td>${idx + 1}</td>
+                <td>${escapeHTML(user.username)}</td>
+                <td>${escapeHTML(user.nama)}</td>
+                <td>${escapeHTML(user.role)}</td>
+                <td>${user.aktif ? "Aktif" : "Nonaktif"}</td>
+                <td>
+                    <button class="small-btn" type="button" onclick="openUserModal(${JSON.stringify(user).replace(/"/g, "&quot;")})">Edit</button>
+                    ${user.username !== currentUser.username ? `<button class="small-btn danger-btn" type="button" onclick="deleteUserAccount('${escapeHTML(user.username)}')">Hapus</button>` : ""}
+                </td>
+            `;
+            table.appendChild(tr);
+        });
+    } catch (_) {
+        table.innerHTML = `<tr><td colspan="6" class="empty">Gagal memuat akun.</td></tr>`;
+    }
+}
+
+function openUserModal(user = null) {
+    if (!isPengurus()) return;
+    const title = $("userModalTitle");
+    const oldUser = $("editOldUsername");
+    const uname = $("accountUsername");
+    const pass = $("accountPassword");
+    const nama = $("accountNama");
+    const role = $("accountRole");
+    const aktif = $("accountAktif");
+
+    if (user && user.username) {
+        title.textContent = "Edit Akun";
+        oldUser.value = user.username;
+        uname.value = user.username;
+        pass.value = "";
+        pass.required = false;
+        nama.value = user.nama || "";
+        role.value = user.role || "Anggota";
+        aktif.value = user.aktif ? "TRUE" : "FALSE";
+    } else {
+        title.textContent = "Tambah Akun";
+        oldUser.value = "";
+        uname.value = "";
+        pass.value = "";
+        pass.required = true;
+        nama.value = "";
+        role.value = "Anggota";
+        aktif.value = "TRUE";
+    }
+    openModal("userModal");
+}
+
+async function saveUser(event) {
+    event.preventDefault();
+    const oldU = $("editOldUsername").value.trim();
+    const u = $("accountUsername").value.trim();
+    const p = $("accountPassword").value;
+    const n = $("accountNama").value.trim();
+    const r = $("accountRole").value;
+    const a = $("accountAktif").value;
+
+    try {
+        if (oldU) {
+            await callAPI("updateUser", {
+                ...accountAuthParams(),
+                oldUsername: oldU,
+                targetUsername: u,
+                passwordBaru: p,
+                nama: n,
+                role: r,
+                aktif: a
+            });
+        } else {
+            await callAPI("addUser", {
+                ...accountAuthParams(),
+                targetUsername: u,
+                newPassword: p,
+                nama: n,
+                role: r,
+                aktif: a
+            });
+        }
+        closeModal("userModal");
+        event.target.reset();
+        await loadUsers();
+        showToast("Akun berhasil disimpan.");
+    } catch (e) {
+        showToast("Gagal: " + e.message);
+    }
+}
+
+async function deleteUserAccount(username) {
+    if (!confirm(`Hapus akun ${username}?`)) return;
+    try {
+        await callAPI("deleteUser", {
+            ...accountAuthParams(),
+            targetUsername: username
+        });
+        await loadUsers();
+        showToast("Akun dihapus.");
+    } catch (e) {
+        showToast("Gagal hapus akun: " + e.message);
+    }
+}
+
+async function changeMyPassword(event) {
+    event.preventDefault();
+    const oldP = $("oldPasswordAccount").value;
+    const newP = $("newPasswordAccount").value;
+    try {
+        await callAPI("changePassword", {
+            ...accountAuthParams(),
+            oldPassword: oldP,
+            newPassword: newP
+        });
+        currentUser.password = newP;
+        localStorage.setItem("stepa_user", JSON.stringify(currentUser));
+        event.target.reset();
+        showToast("Password berhasil diubah.");
+    } catch (e) {
+        showToast("Gagal ubah password: " + e.message);
+    }
+}
+
+/* ================= UPLOAD DATA ANGGOTA ================= */
+function setupUploadFeature() {
+    const openBtn = $("uploadAnggotaBtn");
+    const form = $("uploadAnggotaForm");
+    const fileInput = $("anggotaFile");
+    const preview = $("uploadPreview");
+    if (!openBtn || !form || !fileInput) return;
+
+    openBtn.addEventListener("click", () => {
+        if (!isPengurus()) {
+            showToast("Hanya pengurus.");
+            return;
+        }
+        if (preview) preview.innerHTML = "";
+        fileInput.value = "";
+        openModal("uploadAnggotaModal");
+    });
+
+    fileInput.addEventListener("change", async () => {
+        if (!fileInput.files || !fileInput.files[0]) return;
+        try {
+            const rows = await readAnggotaFile(fileInput.files[0]);
+            renderUploadPreview(rows);
+        } catch (error) {
+            fileInput.value = "";
+            if (preview) preview.innerHTML = "";
+            showToast("File error: " + error.message);
+        }
+    });
+
+    form.addEventListener("submit", async e => {
+        e.preventDefault();
+        const file = fileInput.files?.[0];
+        if (!file) return;
+        try {
+            const rows = await readAnggotaFile(file);
+            if (!rows.length) {
+                showToast("Tidak ada baris valid ditemukan di file.");
+                return;
+            }
+            for (const chunk of chunkArray(rows, 20)) {
+                await callAPI("uploadAnggota", {
+                    ...accountAuthParams(),
+                    rows: JSON.stringify(chunk)
+                });
+            }
+            closeModal("uploadAnggotaModal");
+            await loadAllData();
+            showToast(`Upload ${rows.length} data anggota berhasil!`);
+        } catch (err) {
+            showToast("Gagal upload: " + err.message);
+        }
+    });
+}
+
+function chunkArray(arr, size) {
+    const res = [];
+    for (let i = 0; i < arr.length; i += size) res.push(arr.slice(i, i + size));
+    return res;
+}
+
+async function readAnggotaFile(file) {
+    if (typeof XLSX === "undefined") {
+        throw new Error("Library pembaca Excel/CSV belum siap.");
+    }
+    const buffer = await file.arrayBuffer();
+    const wb = XLSX.read(buffer, { type: "array" });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
+    if (!matrix.length) return [];
+
+    const headers = matrix[0].map(v => String(v).trim().toLowerCase());
+    const nIdx = headers.findIndex(h => h.includes("nama"));
+    const kIdx = headers.findIndex(h => h.includes("kelas"));
+    const hIdx = headers.findIndex(h => h.includes("hp") || h.includes("telepon"));
+    const sIdx = headers.findIndex(h => h.includes("status"));
+
+    const rows = [];
+    for (let i = 1; i < matrix.length; i++) {
+        const r = matrix[i];
+        const nama = nIdx >= 0 ? r[nIdx] : r[0];
+        if (!nama || String(nama).trim() === "") continue;
+        rows.push({
+            nama: String(nama).trim(),
+            kelas: kIdx >= 0 ? String(r[kIdx] || "").trim() : "",
+            hp: hIdx >= 0 ? String(r[hIdx] || "").trim() : "-",
+            status: sIdx >= 0 && String(r[sIdx] || "").trim() ? String(r[sIdx]).trim() : "Aktif"
+        });
+    }
+    return rows;
+}
+
+function renderUploadPreview(rows) {
+    const preview = $("uploadPreview");
+    if (!preview) return;
+    preview.innerHTML = `<small style="color:var(--blue);font-weight:600;">Ditemukan ${rows.length} data calon anggota siap diupload.</small>`;
+}
+
+window.deleteKas = deleteKas;
+window.deleteAbsensi = deleteAbsensi;
+window.deleteUserAccount = deleteUserAccount;
+window.showPage = showPage;
+window.openModal = openModal;
+window.closeModal = closeModal;
+window.syncData = syncData;
+window.openUserModal = openUserModal;
+window.submitBarcodeAttendance = submitBarcodeAttendance;
+window.startScannerCamera = startScannerCamera;
+window.stopScannerCamera = stopScannerCamera;
+window.renderDailyQrCode = renderDailyQrCode;
