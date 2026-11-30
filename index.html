@@ -60,4 +60,523 @@
                 <div class="avatar" id="userAvatar">P</div>
                 <div>
                     <strong id="userName">Pengurus</strong>
-                    <small id="userRole">Pengurus</small
+                    <small id="userRole">Pengurus</small>
+                </div>
+            </div>
+            <button id="logoutBtn" class="logout-btn">🚪 Keluar</button>
+        </div>
+    </aside>
+
+    <!-- MAIN -->
+    <main class="main">
+        <header class="topbar">
+            <div>
+                <h1 id="pageTitle">Dashboard</h1>
+                <p id="pageSubtitle">Ringkasan kegiatan STEPA</p>
+            </div>
+            <button id="refreshBtn" class="refresh-btn">🔄 Refresh</button>
+        </header>
+
+        <!-- ================= DASHBOARD ================= -->
+        <section id="dashboardPage" class="page active-page">
+            <!-- DASHBOARD ANGGOTA -->
+            <div id="memberAttendanceDashboard" class="member-attendance-dashboard" hidden>
+                <div class="dashboard-header-flex">
+                    <div>
+                        <span class="badge-sub-title">DASHBOARD ANGGOTA</span>
+                        <h2 id="memberGreeting">Selamat Datang, Anggota</h2>
+                        <p id="memberToday">-</p>
+                    </div>
+                    <div class="header-pills">
+                        <span class="pill-badge">🟢 2026/2027 • Semester Ganjil</span>
+                        <span class="pill-badge">🏛️ XI TJKT 2</span>
+                    </div>
+                </div>
+
+                <div class="member-dashboard-grid-4">
+                    <div class="dashboard-card-pro">
+                        <div class="card-top-info">
+                            <span class="card-label">Kehadiran</span>
+                            <div class="mini-icon-box blue">✓</div>
+                        </div>
+                        <div class="card-main-flex">
+                            <div>
+                                <strong id="memberAttendancePercent" class="big-percent">0%</strong>
+                                <span id="memberAttendanceLabel" class="status-text good">Belum Ada Data</span>
+                            </div>
+                            <div id="attendanceCircle" class="attendance-circle">
+                                <span id="attendanceCircleText">0%</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="dashboard-card-pro">
+                        <div class="card-top-info">
+                            <span class="card-label">Hadir Latihan</span>
+                            <div class="mini-icon-box green">📅</div>
+                        </div>
+                        <div style="margin-top: 20px;">
+                            <strong id="memberHadirCount" class="big-number">0 Hari</strong>
+                            <span class="status-text" style="color:var(--muted);">Tercatat aktif</span>
+                        </div>
+                    </div>
+
+                    <div class="dashboard-card-pro" onclick="showPage('kas')" style="cursor: pointer;">
+                        <div class="card-top-info">
+                            <span class="card-label">Iuran Kas Anda</span>
+                            <div class="mini-icon-box purple">💰</div>
+                        </div>
+                        <div style="margin-top: 20px;">
+                            <strong id="memberKasStatus" class="big-number" style="font-size: 20px; color: var(--green);">Lancar / QRIS</strong>
+                            <span class="status-text" style="color:var(--blue);">Bayar via QRIS &rarr;</span>
+                        </div>
+                    </div>
+
+                    <div class="dashboard-card-pro">
+                        <div class="card-top-info">
+                            <span class="card-label">Jadwal Terdekat</span>
+                            <div class="mini-icon-box orange">🔔</div>
+                        </div>
+                        <div style="margin-top: 15px;">
+                            <strong style="font-size: 15px; display: block;">Selasa & Kamis</strong>
+                            <span class="status-text" style="color:var(--muted);">15:30 WIB • Lapangan Utama</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="panel" style="margin-top: 24px;">
+                    <div class="panel-header">
+                        <div><h2>Riwayat Kehadiran Latihan Anda</h2><p>Catatan kehadiran terkini pada sesi latihan.</p></div>
+                    </div>
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr><th>Tanggal</th><th>Status</th><th>Keterangan / Metode</th></tr>
+                            </thead>
+                            <tbody id="memberRecentAttendance">
+                                <tr><td colspan="3" class="empty">Belum ada riwayat kehadiran.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- DASHBOARD PENGURUS -->
+            <div id="pengurusDashboard">
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-icon blue">👥</div>
+                        <div><span>Calon Anggota</span><strong id="statAnggota">0</strong></div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon green">💰</div>
+                        <div><span>Pemasukan</span><strong id="statMasuk">Rp0</strong></div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon red">💸</div>
+                        <div><span>Pengeluaran</span><strong id="statKeluar">Rp0</strong></div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon purple">💵</div>
+                        <div><span>Saldo Kas</span><strong id="statSaldo">Rp0</strong></div>
+                    </div>
+                </div>
+
+                <div class="dashboard-grid">
+                    <div class="panel">
+                        <div class="panel-header">
+                            <div><h2>Absensi Terbaru</h2></div>
+                            <button class="small-btn" data-page-btn="absensi">Lihat Semua</button>
+                        </div>
+                        <div class="table-container">
+                            <table>
+                                <thead>
+                                    <tr><th>Tanggal</th><th>Nama</th><th>Status</th></tr>
+                                </thead>
+                                <tbody id="dashboardAbsensi"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="panel">
+                        <div class="panel-header">
+                            <div><h2>Transaksi Terbaru</h2></div>
+                            <button class="small-btn" data-page-btn="kas">Lihat Semua</button>
+                        </div>
+                        <div class="table-container">
+                            <table>
+                                <thead>
+                                    <tr><th>Tanggal</th><th>Keterangan</th><th>Nominal</th></tr>
+                                </thead>
+                                <tbody id="dashboardKas"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= KAS & QRIS ================= -->
+        <section id="kasPage" class="page">
+            <div class="page-actions">
+                <div>
+                    <h2>Kas & Keuangan STEPA</h2>
+                    <p>Kelola pemasukan/pengeluaran harian, bulanan, serta pembayaran iuran kas via QRIS.</p>
+                </div>
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    <button id="payQrisBtn" class="primary-btn" style="background:var(--blue);" type="button">📱 Bayar Kas via QRIS</button>
+                    <button id="addKasBtn" class="primary-btn pengurus-only" type="button">+ Input Keuangan Bendahara</button>
+                </div>
+            </div>
+
+            <div class="kas-summary">
+                <div><span>Total Pemasukan</span><strong id="kasMasuk">Rp0</strong></div>
+                <div><span>Total Pengeluaran</span><strong id="kasKeluar">Rp0</strong></div>
+                <div><span>Saldo Kas Bersih</span><strong id="kasSaldo">Rp0</strong></div>
+            </div>
+
+            <div class="panel">
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Tanggal</th>
+                                <th>Kategori</th>
+                                <th>Jenis</th>
+                                <th>Keterangan</th>
+                                <th>Nominal</th>
+                                <th class="pengurus-only">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="kasTable"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= ABSENSI & BARCODE ================= -->
+        <section id="absensiPage" class="page">
+            <div class="page-actions">
+                <div>
+                    <h2>Absensi Calon Anggota STEPA</h2>
+                    <p>Absen cepat via QR Code dari Sekretaris atau Upload Foto Bukti.</p>
+                </div>
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    <button id="generateBarcodeBtn" class="primary-btn pengurus-only" style="background:var(--purple);" type="button">🖨️ Buat Barcode Sesi Ini</button>
+                    <button id="addAbsensiBtn" class="primary-btn pengurus-only" type="button">+ Input Manual</button>
+                </div>
+            </div>
+
+            <div class="panel" style="margin-bottom: 24px; padding: 22px; display: flex; gap: 20px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: linear-gradient(135deg, #eef4ff 0%, #f8fafc 100%); border-color: #bfdbfe;">
+                <div>
+                    <h3 style="color: var(--blue-dark); font-size:16px; margin-bottom:6px;">Panel Absensi Mandiri Anggota</h3>
+                    <p style="font-size:13px; color:var(--muted);">Sekretaris menyediakan QR code & token harian. Scan kamera belakang atau kirim foto bukti latihan.</p>
+                </div>
+                <div style="display:flex; gap:10px; flex-shrink:0; flex-wrap:wrap;">
+                    <button class="primary-btn" type="button" onclick="startScannerCamera()">📷 Scan Barcode Sekretaris</button>
+                    <button class="primary-btn" style="background:var(--green);" type="button" onclick="openModal('fotoAbsensiModal')">📸 Kirim Foto Bukti</button>
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Tanggal</th>
+                                <th>Nama</th>
+                                <th>Status</th>
+                                <th>Metode</th>
+                                <th>Keterangan</th>
+                                <th class="pengurus-only">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="absensiTable"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= ANGGOTA ================= -->
+        <section id="anggotaPage" class="page">
+            <div class="page-actions">
+                <div>
+                    <h2>Calon Anggota STEPA</h2>
+                    <p>Data calon anggota dari Google Sheets.</p>
+                </div>
+                <div class="page-action-buttons pengurus-only" style="display:flex; gap:10px; flex-wrap:wrap;">
+                    <button id="uploadAnggotaBtn" class="primary-btn" type="button">📤 Upload Data</button>
+                    <button id="syncBtn" class="primary-btn" type="button">🔄 Sinkronisasi</button>
+                </div>
+            </div>
+            <div class="panel">
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr><th>No</th><th>Nama</th><th>Kelas</th><th>No HP</th><th>Status</th></tr>
+                        </thead>
+                        <tbody id="anggotaTable"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= MANAJEMEN AKUN ================= -->
+        <section id="akunPage" class="page">
+            <div class="page-actions">
+                <div>
+                    <h2>Manajemen Akun</h2>
+                    <p>Kelola username, password, nama, role, dan status akun STEPA.</p>
+                </div>
+                <button id="addUserBtn" class="primary-btn pengurus-only" type="button">＋ Tambah Akun</button>
+            </div>
+            <div class="panel account-panel">
+                <div class="panel-header">
+                    <div><h2>Daftar Akun</h2><p>Akun tersimpan di Google Sheets.</p></div>
+                    <button id="refreshUsersBtn" class="small-btn" type="button">🔄 Refresh</button>
+                </div>
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr><th>No</th><th>Username</th><th>Nama</th><th>Role</th><th>Status</th><th>Aksi</th></tr>
+                        </thead>
+                        <tbody id="usersTable">
+                            <tr><td colspan="6" class="empty">Memuat akun...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="panel password-panel">
+                <div class="panel-header">
+                    <div><h2>Ubah Password Saya</h2><p>Password akun yang sedang digunakan.</p></div>
+                </div>
+                <form id="myPasswordForm" class="account-form">
+                    <div><label>Password Lama</label><input type="password" id="oldPasswordAccount" required></div>
+                    <div><label>Password Baru</label><input type="password" id="newPasswordAccount" minlength="4" required></div>
+                    <button class="primary-btn" type="submit">🔐 Simpan Password</button>
+                </form>
+            </div>
+        </section>
+    </main>
+</div>
+
+<!-- ================= MODAL KAS / KEUANGAN ================= -->
+<div id="kasModal" class="modal">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h2>Input Keuangan Kas (Bendahara)</h2>
+            <button class="close-modal" data-close="kasModal" type="button">×</button>
+        </div>
+        <form id="kasForm">
+            <label>Kategori Waktu</label>
+            <select id="kasKategoriWaktu" required>
+                <option value="Harian">Pemasukan / Pengeluaran Harian</option>
+                <option value="Bulanan">Pemasukan / Pengeluaran Bulanan</option>
+            </select>
+
+            <label>Jenis Transaksi</label>
+            <select id="kasJenis" required>
+                <option value="Pemasukan">Pemasukan</option>
+                <option value="Pengeluaran">Pengeluaran</option>
+            </select>
+
+            <label>Keterangan</label>
+            <input type="text" id="kasKeterangan" placeholder="Contoh: Iuran Kas / Konsumsi Latihan" required>
+
+            <label>Nominal (Rp)</label>
+            <input type="number" id="kasNominal" placeholder="50000" min="1" required>
+
+            <button class="primary-btn" type="submit">Simpan Transaksi Kas</button>
+        </form>
+    </div>
+</div>
+
+<!-- ================= MODAL QRIS PEMBAYARAN KAS ================= -->
+<div id="qrisModal" class="modal">
+    <div class="modal-card" style="text-align: center;">
+        <div class="modal-header">
+            <h2>Pembayaran Uang Kas via QRIS</h2>
+            <button class="close-modal" data-close="qrisModal" type="button">×</button>
+        </div>
+        <p style="font-size: 13px; color: var(--muted); margin-bottom: 12px;">Scan QRIS di bawah atau unggah foto QRIS / bukti pembayaran:</p>
+
+        <div class="qris-card-box">
+            <div class="qris-header-badge">QRIS NASIONAL</div>
+            <div class="qris-matrix-art">
+                <img id="qrisCustomPreview" src="" alt="Preview QRIS" style="display:none; width:100%; height:100%; object-fit:contain; border-radius:4px;">
+                <div id="qrisDefaultArt" class="qr-code-grid">
+                    <span></span><span></span><span></span><span></span>
+                    <span></span><span></span><span></span><span></span>
+                    <span></span><span></span><span></span><span></span>
+                </div>
+            </div>
+            <div class="qris-footer-info">
+                <strong>STEPA OFFICIAL ACCOUNT</strong>
+                <small>NMID: ID1029384756201</small>
+            </div>
+        </div>
+
+        <form id="qrisConfirmForm" style="margin-top: 12px;">
+            <label style="text-align: left;">Nama Anggota</label>
+            <input type="text" id="qrisNama" placeholder="Nama lengkap Anda" required style="margin-bottom: 10px; text-align: left;">
+
+            <label style="text-align: left;">Nominal Pembayaran Kas (Rp)</label>
+            <input type="number" id="qrisNominal" placeholder="10000" min="1000" required style="margin-bottom: 10px; text-align: left;">
+
+            <label style="text-align: left;">Upload Bukti Transfer / Foto QRIS (Opsional)</label>
+            <input type="file" id="qrisBuktiFile" accept="image/*" style="padding: 6px; margin-bottom: 12px;">
+
+            <button class="primary-btn" type="submit">Konfirmasi Pembayaran QRIS</button>
+        </form>
+    </div>
+</div>
+
+<!-- ================= MODAL GENERATE QR CODE SEKRETARIS ================= -->
+<div id="barcodeGeneratorModal" class="modal">
+    <div class="modal-card" style="text-align: center;">
+        <div class="modal-header">
+            <h2>QR Code Sesi Latihan Hari Ini</h2>
+            <button class="close-modal" data-close="barcodeGeneratorModal" type="button">×</button>
+        </div>
+        <p style="font-size: 13px; color: var(--muted); margin-bottom: 14px;">Arahkan kamera anggota ke QR code berikut (token otomatis berganti setiap hari):</p>
+
+        <div class="barcode-display-box" style="display: inline-flex; flex-direction: column; align-items: center; gap: 10px;">
+            <div id="qrcodeCanvas" style="padding: 8px; background: #ffffff; border-radius: 8px;"></div>
+            <strong id="dailyTokenText" style="font-size: 15px; color: #0f172a; font-family: monospace;">-</strong>
+            <small style="font-size: 10px; color: var(--muted);">Valid Sesi Hari Ini</small>
+        </div>
+
+        <p id="barcodeStatusInfo" style="font-size: 12px; color: var(--green); font-weight: bold; margin: 12px 0 15px;">🟢 QR Code Aktif & Siap Di-scan Anggota</p>
+        <button class="primary-btn" type="button" onclick="closeModal('barcodeGeneratorModal')">Tutup</button>
+    </div>
+</div>
+
+<!-- ================= MODAL SCAN BARCODE (KAMERA BELAKANG) ================= -->
+<div id="scanBarcodeModal" class="modal">
+    <div class="modal-card" style="text-align: center; max-width: 420px;">
+        <div class="modal-header">
+            <h2>Scan QR Code Kehadiran</h2>
+            <button class="close-modal" data-close="scanBarcodeModal" type="button">×</button>
+        </div>
+        <p style="font-size: 13px; color: var(--muted); margin-bottom: 12px;">Arahkan kamera belakang HP ke QR code dari Sekretaris:</p>
+
+        <div id="reader" style="width: 100%; min-height: 180px; border-radius: 10px; overflow: hidden; margin-bottom: 12px; background: #0f172a;"></div>
+
+        <div style="margin: 10px 0;">
+            <input type="text" id="barcodeToken" placeholder="Token harian (cth: STEPA-30112026)" style="text-align:center;">
+        </div>
+
+        <div style="display: flex; gap: 10px; margin-top: 15px;">
+            <button class="primary-btn" style="background: var(--bg); color: var(--text); border: 1px solid var(--border);" type="button" onclick="closeModal('scanBarcodeModal')">Batal</button>
+            <button class="primary-btn" style="flex: 1;" type="button" onclick="submitBarcodeAttendance()">Konfirmasi Hadir</button>
+        </div>
+    </div>
+</div>
+
+<!-- ================= MODAL FOTO BUKTI KEHADIRAN ================= -->
+<div id="fotoAbsensiModal" class="modal">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h2>Kirim Foto Bukti Kehadiran</h2>
+            <button class="close-modal" data-close="fotoAbsensiModal" type="button">×</button>
+        </div>
+        <form id="fotoAbsensiForm">
+            <label>Keterangan / Lokasi Latihan</label>
+            <input type="text" id="fotoKeterangan" placeholder="Contoh: Hadir di lapangan utama" required>
+            <label style="margin-top: 12px;">Upload Foto Bukti Kegiatan</label>
+            <input type="file" id="fileBuktiAbsen" accept="image/*" required style="padding: 6px;">
+            <button class="primary-btn" type="submit" style="margin-top: 18px;">Kirim Absensi Foto</button>
+        </form>
+    </div>
+</div>
+
+<!-- ================= MODAL MANUAL ABSENSI ================= -->
+<div id="absensiModal" class="modal">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h2>Input Absensi Manual</h2>
+            <button class="close-modal" data-close="absensiModal" type="button">×</button>
+        </div>
+        <form id="absensiForm">
+            <label>Tanggal</label>
+            <input type="date" id="absensiTanggal" required>
+            <label>Nama Calon Anggota</label>
+            <select id="absensiNama" required><option value="">Memuat data...</option></select>
+            <label>Status Kehadiran</label>
+            <select id="absensiStatus" required>
+                <option value="Hadir">Hadir</option>
+                <option value="Izin">Izin</option>
+                <option value="Sakit">Sakit</option>
+                <option value="Alpa">Alpa</option>
+            </select>
+            <label>Metode</label>
+            <select id="absensiMetode">
+                <option value="Manual">Manual</option>
+                <option value="Barcode">Barcode</option>
+                <option value="Foto">Foto</option>
+            </select>
+            <label>Keterangan</label>
+            <input type="text" id="absensiKeterangan" placeholder="Opsional">
+            <button class="primary-btn" type="submit">Simpan Absensi</button>
+        </form>
+    </div>
+</div>
+
+<!-- ================= MODAL AKUN ================= -->
+<div id="userModal" class="modal">
+    <div class="modal-card account-modal-card">
+        <div class="modal-header">
+            <div><h2 id="userModalTitle">Tambah Akun</h2><p>Isi data akun STEPA.</p></div>
+            <button class="close-modal" data-close="userModal" type="button">×</button>
+        </div>
+        <form id="userForm">
+            <input type="hidden" id="editOldUsername">
+            <label>Username</label>
+            <input type="text" id="accountUsername" required autocomplete="off">
+            <label>Password</label>
+            <input type="password" id="accountPassword" minlength="4" autocomplete="new-password">
+            <small id="passwordHint">Minimal 4 karakter.</small>
+            <label>Nama</label>
+            <input type="text" id="accountNama" required>
+            <label>Role</label>
+            <select id="accountRole">
+                <option value="Anggota">Anggota</option>
+                <option value="Pengurus">Pengurus</option>
+            </select>
+            <label>Status</label>
+            <select id="accountAktif">
+                <option value="TRUE">Aktif</option>
+                <option value="FALSE">Nonaktif</option>
+            </select>
+            <button class="primary-btn" type="submit">💾 Simpan Akun</button>
+        </form>
+    </div>
+</div>
+
+<!-- ================= MODAL UPLOAD ANGGOTA ================= -->
+<div id="uploadAnggotaModal" class="modal">
+    <div class="modal-card">
+        <div class="modal-header">
+            <div>
+                <h2>Upload Data Calon Anggota</h2>
+                <p>Gunakan file Excel (.xlsx/.xls) atau CSV.</p>
+            </div>
+            <button type="button" class="close-modal" data-close="uploadAnggotaModal">×</button>
+        </div>
+        <form id="uploadAnggotaForm">
+            <label for="anggotaFile">File Data</label>
+            <input type="file" id="anggotaFile" accept=".xlsx,.xls,.csv,text/csv" required>
+            <p style="font-size:13px;opacity:.75;margin:8px 0 14px;">Kolom: <b>Nama</b>, <b>Kelas</b>, <b>No HP</b>, <b>Status</b>.</p>
+            <div id="uploadPreview" style="margin:12px 0;"></div>
+            <button class="primary-btn" id="uploadAnggotaSubmit" type="submit">📤 Upload ke Google Sheets</button>
+        </form>
+    </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="script.js?v=20261130-QRCODE"></script>
+
+</body>
+</html>
