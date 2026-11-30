@@ -4,7 +4,7 @@
    ===================================================== */
 
 const API_URL =
-    "https://script.google.com/macros/s/AKfycbxaQ0xhKbNIq07aRljIxwT1ihFpsbQ-eUe2Zcun6vvpbw2qEpEabe9c1IRVpzLk9wqH4g/exec";
+    "https://script.google.com/macros/s/AKfycbx6T3EIg5wWCBdkvsYByYwAmyhHfn3zPBrjsQ73HFWGkwhrfwiUYt3Nno1unDKNRDX0PQ/exec";
 
 let currentUser = null;
 let html5QrCode = null;
