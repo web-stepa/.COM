@@ -244,6 +244,18 @@ function setupUserRoleUI() {
     document.querySelectorAll(".pengurus-only").forEach(el => {
         el.style.display = pengurus ? "" : "none";
     });
+
+    if ($("akunNavLabel")) {
+        $("akunNavLabel").textContent = pengurus ? "Manajemen Akun" : "Akun Saya";
+    }
+    if ($("akunSectionTitle")) {
+        $("akunSectionTitle").textContent = pengurus ? "Manajemen Akun" : "Akun Saya";
+    }
+    if ($("akunSectionDesc")) {
+        $("akunSectionDesc").textContent = pengurus
+            ? "Kelola akun pengguna dan ganti password akun Anda sendiri."
+            : "Ganti password akun Anda sendiri.";
+    }
 }
 
 function showPage(pageName) {
@@ -258,12 +270,18 @@ function showPage(pageName) {
         item.classList.toggle("active", item.dataset.page === pageName);
     });
 
+    const pengurus = isPengurus();
     const titles = {
         dashboard: { title: "Dashboard", subtitle: "Ringkasan kegiatan STEPA" },
         kas: { title: "Kas & Keuangan", subtitle: "Kelola kas harian, bulanan, dan pembayaran QRIS" },
         absensi: { title: "Absensi & Barcode", subtitle: "Absensi scan kamera belakang dan foto bukti" },
         anggota: { title: "Calon Anggota", subtitle: "Data calon anggota STEPA" },
-        akun: { title: "Manajemen Akun", subtitle: "Kelola pengguna dan akses sistem" }
+        akun: {
+            title: pengurus ? "Manajemen Akun" : "Akun Saya",
+            subtitle: pengurus
+                ? "Kelola pengguna, akses sistem, dan password Anda"
+                : "Ganti password akun Anda sendiri"
+        }
     };
 
     const info = titles[pageName];
@@ -278,12 +296,10 @@ function showPage(pageName) {
     }
     if (pageName === "anggota") renderAnggota();
     if (pageName === "akun") {
-        if (!isPengurus()) {
-            showPage("dashboard");
-            showToast("Akses khusus Pengurus.");
-            return;
+        setupUserRoleUI();
+        if (pengurus) {
+            loadUsers();
         }
-        loadUsers();
     }
 }
 
@@ -414,16 +430,28 @@ function setupEventListeners() {
     const fotoAbsensiForm = $("fotoAbsensiForm");
     if (fotoAbsensiForm) fotoAbsensiForm.addEventListener("submit", handleFotoAbsensi);
 
-    // Manajemen Akun
+    // Manajemen Akun & Ganti Password Sendiri
     const addUserBtn = $("addUserBtn");
     if (addUserBtn) {
         addUserBtn.addEventListener("click", () => {
-            if (isPengurus()) openUserModal();
+            if (!isPengurus()) {
+                showToast("Hanya pengurus.");
+                return;
+            }
+            openUserModal();
         });
     }
 
     const refreshUsersBtn = $("refreshUsersBtn");
-    if (refreshUsersBtn) refreshUsersBtn.addEventListener("click", loadUsers);
+    if (refreshUsersBtn) {
+        refreshUsersBtn.addEventListener("click", () => {
+            if (!isPengurus()) {
+                showToast("Hanya pengurus.");
+                return;
+            }
+            loadUsers();
+        });
+    }
 
     const userForm = $("userForm");
     if (userForm) userForm.addEventListener("submit", saveUser);
@@ -646,7 +674,10 @@ async function handleQrisPayment(event) {
 }
 
 async function deleteKas(id) {
-    if (!isPengurus()) return;
+    if (!isPengurus()) {
+        showToast("Hanya pengurus.");
+        return;
+    }
     if (!confirm("Hapus transaksi ini?")) return;
     try {
         await callAPI("deleteKas", {
@@ -819,7 +850,10 @@ async function handleFotoAbsensi(event) {
 }
 
 async function deleteAbsensi(id) {
-    if (!isPengurus()) return;
+    if (!isPengurus()) {
+        showToast("Hanya pengurus.");
+        return;
+    }
     if (!confirm("Hapus absensi ini?")) return;
     try {
         await callAPI("deleteAbsensi", {
@@ -1020,7 +1054,7 @@ function renderAnggota() {
     });
 }
 
-/* ================= MANAJEMEN AKUN ================= */
+/* ================= MANAJEMEN AKUN (KHUSUS PENGURUS) ================= */
 function accountAuthParams() {
     return {
         username: currentUser?.username || "",
@@ -1060,7 +1094,10 @@ async function loadUsers() {
 }
 
 function openUserModal(user = null) {
-    if (!isPengurus()) return;
+    if (!isPengurus()) {
+        showToast("Hanya pengurus.");
+        return;
+    }
     const title = $("userModalTitle");
     const oldUser = $("editOldUsername");
     const uname = $("accountUsername");
@@ -1093,6 +1130,10 @@ function openUserModal(user = null) {
 
 async function saveUser(event) {
     event.preventDefault();
+    if (!isPengurus()) {
+        showToast("Hanya pengurus.");
+        return;
+    }
     const oldU = $("editOldUsername").value.trim();
     const u = $("accountUsername").value.trim();
     const p = $("accountPassword").value;
@@ -1131,6 +1172,10 @@ async function saveUser(event) {
 }
 
 async function deleteUserAccount(username) {
+    if (!isPengurus()) {
+        showToast("Hanya pengurus.");
+        return;
+    }
     if (!confirm(`Hapus akun ${username}?`)) return;
     try {
         await callAPI("deleteUser", {
