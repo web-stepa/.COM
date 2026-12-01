@@ -53,7 +53,7 @@
             <button class="nav-item" data-page="kas">💰 <span>Kas & QRIS</span></button>
             <button class="nav-item" data-page="absensi">📋 <span>Absensi & Barcode</span></button>
             <button class="nav-item" data-page="anggota">👥 <span>Calon Anggota</span></button>
-            <button class="nav-item pengurus-only" data-page="akun" id="akunNav">⚙️ <span>Manajemen Akun</span></button>
+            <button class="nav-item" data-page="akun" id="akunNav">🔐 <span id="akunNavLabel">Akun Saya</span></button>
         </nav>
         <div class="sidebar-bottom">
             <div class="user-box">
@@ -321,16 +321,17 @@
             </div>
         </section>
 
-        <!-- ================= MANAJEMEN AKUN ================= -->
+        <!-- ================= AKUN & MANAJEMEN AKUN ================= -->
         <section id="akunPage" class="page">
             <div class="page-actions">
                 <div>
-                    <h2>Manajemen Akun</h2>
-                    <p>Kelola username, password, nama, role, dan status akun STEPA.</p>
+                    <h2 id="akunSectionTitle">Akun Saya</h2>
+                    <p id="akunSectionDesc">Ganti password akun Anda sendiri.</p>
                 </div>
                 <button id="addUserBtn" class="primary-btn pengurus-only" type="button">＋ Tambah Akun</button>
             </div>
-            <div class="panel account-panel">
+
+            <div class="panel account-panel pengurus-only">
                 <div class="panel-header">
                     <div><h2>Daftar Akun</h2><p>Akun tersimpan di Google Sheets.</p></div>
                     <button id="refreshUsersBtn" class="small-btn" type="button">🔄 Refresh</button>
@@ -346,6 +347,7 @@
                     </table>
                 </div>
             </div>
+
             <div class="panel password-panel">
                 <div class="panel-header">
                     <div><h2>Ubah Password Saya</h2><p>Password akun yang sedang digunakan.</p></div>
@@ -576,7 +578,7 @@
 <div id="toast" class="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="script.js?v=20261130-QRCODE"></script>
+<script src="script.js?v=20261201-AKUN"></script>
 
 </body>
 </html>
