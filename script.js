@@ -1318,3 +1318,5 @@ window.submitBarcodeAttendance = submitBarcodeAttendance;
 window.startScannerCamera = startScannerCamera;
 window.stopScannerCamera = stopScannerCamera;
 window.renderDailyQrCode = renderDailyQrCode;
+
+h
