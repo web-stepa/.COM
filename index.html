@@ -96,28 +96,28 @@
                 <div class="member-dashboard-grid-4">
                     <div class="dashboard-card-pro">
                         <div class="card-top-info">
-                            <span class="card-label">Kehadiran</span>
+                            <span class="card-label">Kehadiran (Menuju Sertijab)</span>
                             <div class="mini-icon-box blue">✓</div>
                         </div>
                         <div class="card-main-flex">
                             <div>
-                                <strong id="memberAttendancePercent" class="big-percent">0%</strong>
-                                <span id="memberAttendanceLabel" class="status-text good">Belum Ada Data</span>
+                                <strong id="memberAttendancePercent" class="big-percent">100%</strong>
+                                <span id="memberAttendanceLabel" class="status-text good">100% Aman (Tanpa Potongan)</span>
                             </div>
                             <div id="attendanceCircle" class="attendance-circle">
-                                <span id="attendanceCircleText">0%</span>
+                                <span id="attendanceCircleText">100%</span>
                             </div>
                         </div>
                     </div>
 
                     <div class="dashboard-card-pro">
                         <div class="card-top-info">
-                            <span class="card-label">Hadir Latihan</span>
+                            <span class="card-label">Rekap Latihan</span>
                             <div class="mini-icon-box green">📅</div>
                         </div>
                         <div style="margin-top: 20px;">
-                            <strong id="memberHadirCount" class="big-number">0 Hari</strong>
-                            <span class="status-text" style="color:var(--muted);">Tercatat aktif</span>
+                            <strong id="memberHadirCount" class="big-number">0 Hari Hadir</strong>
+                            <span id="memberRekapDetail" class="status-text" style="color:var(--muted);">0 Sakit/Izin • 0 Alpa</span>
                         </div>
                     </div>
 
@@ -221,7 +221,7 @@
             <div class="page-actions">
                 <div>
                     <h2>Kas, Donasi & QRIS STEPA</h2>
-                    <p>Bayar kas atau donasi wajib upload foto bukti transfer untuk dicek.</p>
+                    <p>Bayar kas atau donasi wajib upload foto bukti pembayaran untuk dicek.</p>
                 </div>
                 <div style="display:flex; gap:10px; flex-wrap:wrap;">
                     <button id="payQrisBtn" class="primary-btn" style="background:var(--blue);" type="button">📱 Bayar Kas / Donasi via QRIS</button>
@@ -233,6 +233,23 @@
                 <div><span>Total Pemasukan</span><strong id="kasMasuk">Rp0</strong></div>
                 <div><span>Total Pengeluaran</span><strong id="kasKeluar">Rp0</strong></div>
                 <div><span>Saldo Kas Bersih</span><strong id="kasSaldo">Rp0</strong></div>
+                <div><span>Menunggu Cek Bukti</span><strong id="kasPending" style="color:#d97706;">Rp0</strong></div>
+            </div>
+
+            <div class="panel" style="margin-bottom: 16px; padding: 14px 18px; display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+                <input type="text" id="kasSearchInput" placeholder="Cari nama, donasi, atau keterangan..." style="flex:1; min-width:200px;">
+                <select id="kasFilterKategori" style="min-width:160px;">
+                    <option value="ALL">Semua Kategori</option>
+                    <option value="Bulanan">Kas Bulanan</option>
+                    <option value="Harian">Harian</option>
+                    <option value="Donasi">Donasi</option>
+                </select>
+                <select id="kasFilterVerifikasi" style="min-width:170px;">
+                    <option value="ALL">Semua Status Bukti</option>
+                    <option value="PENDING">Perlu Cek Bukti</option>
+                    <option value="VERIFIED">Terverifikasi</option>
+                    <option value="REJECTED">Ditolak</option>
+                </select>
             </div>
 
             <div class="panel">
@@ -245,7 +262,7 @@
                                 <th>Jenis</th>
                                 <th>Keterangan</th>
                                 <th>Nominal</th>
-                                <th class="pengurus-only">Aksi</th>
+                                <th class="pengurus-only">Aksi & Cek Bukti</th>
                             </tr>
                         </thead>
                         <tbody id="kasTable"></tbody>
@@ -276,6 +293,17 @@
                     <button class="primary-btn" type="button" onclick="startScannerCamera()">📷 Scan Barcode Sekretaris</button>
                     <button class="primary-btn" style="background:var(--green);" type="button" onclick="openModal('fotoAbsensiModal')">📸 Kirim Foto Bukti</button>
                 </div>
+            </div>
+
+            <div class="panel" style="margin-bottom: 16px; padding: 14px 18px; display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+                <input type="text" id="absensiSearchInput" placeholder="Cari nama anggota atau keterangan..." style="flex:1; min-width:200px;">
+                <select id="absensiFilterStatus" style="min-width:160px;">
+                    <option value="ALL">Semua Status</option>
+                    <option value="Hadir">Hadir</option>
+                    <option value="Sakit">Sakit</option>
+                    <option value="Izin">Izin</option>
+                    <option value="Alpa">Alpa</option>
+                </select>
             </div>
 
             <div class="panel">
@@ -584,7 +612,7 @@
 <div id="toast" class="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="script.js?v=20261211-ONCE-PROOF"></script>
+<script src="script.js?v=20261211-FULL-PRO"></script>
 
 </body>
 </html>
