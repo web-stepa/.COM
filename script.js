@@ -8,6 +8,13 @@ const API_URL =
 
 const QRIS_IMAGE_SRC = "qris-stepa.jpg";
 
+// Aturan kehadiran sampai akhir sertijab:
+// - Mulai 100%, dipotong ringan saat tidak hadir (Alpa lebih besar dari Sakit/Izin)
+// - Setiap Hadir membantu memulihkan potongan bertahap (maksimal kembali 100%)
+const PENALTY_ALPA = 3;
+const PENALTY_SAKIT_IZIN = 1;
+const RECOVERY_PER_HADIR = 0.5;
+
 let currentUser = null;
 let html5QrCode = null;
 let isScannerRunning = false;
@@ -995,13 +1002,28 @@ function renderMemberDashboardData() {
     const userAllAbsen = (data.absensi || []).filter(item =>
         String(item.nama || "").trim().toLowerCase() === curNama
     );
-    const userHadir = userAllAbsen.filter(item =>
-        String(item.status || "").trim().toLowerCase() === "hadir"
-    );
 
-    const totalHadir = userHadir.length;
-    const targetSesi = 10;
-    const percentage = Math.min(Math.round((totalHadir / targetSesi) * 100), 100);
+    let totalHadir = 0;
+    let totalAlpa = 0;
+    let totalSakitIzin = 0;
+    let rawPenalty = 0;
+
+    userAllAbsen.forEach(item => {
+        const st = String(item.status || "").trim().toLowerCase();
+        if (st === "hadir") {
+            totalHadir += 1;
+        } else if (st === "alpa" || st === "tidak hadir") {
+            totalAlpa += 1;
+            rawPenalty += PENALTY_ALPA;
+        } else if (st === "izin" || st === "sakit") {
+            totalSakitIzin += 1;
+            rawPenalty += PENALTY_SAKIT_IZIN;
+        }
+    });
+
+    const recovery = Math.min(rawPenalty, totalHadir * RECOVERY_PER_HADIR);
+    const netPenalty = Math.max(0, rawPenalty - recovery);
+    const percentage = Math.max(0, Math.min(100, Math.round(100 - netPenalty)));
 
     if ($("memberAttendancePercent")) $("memberAttendancePercent").textContent = `${percentage}%`;
     if ($("attendanceCircleText")) $("attendanceCircleText").textContent = `${percentage}%`;
@@ -1011,11 +1033,14 @@ function renderMemberDashboardData() {
     if ($("memberHadirCount")) $("memberHadirCount").textContent = `${totalHadir} Hari`;
 
     if ($("memberAttendanceLabel")) {
-        let lbl = "Sangat Baik";
-        if (totalHadir === 0) lbl = "Belum Ada Data";
-        else if (percentage < 70) lbl = "Perlu Peningkatan";
-        else if (percentage < 90) lbl = "Baik";
-        $("memberAttendanceLabel").textContent = lbl;
+        if (rawPenalty === 0) {
+            $("memberAttendanceLabel").textContent = "100% Aman (Tanpa Potongan)";
+        } else {
+            const detailPotongan = [];
+            if (totalAlpa > 0) detailPotongan.push(`${totalAlpa}x Alpa (-${PENALTY_ALPA}%/x)`);
+            if (totalSakitIzin > 0) detailPotongan.push(`${totalSakitIzin}x Sakit/Izin (-${PENALTY_SAKIT_IZIN}%/x)`);
+            $("memberAttendanceLabel").textContent = `${detailPotongan.join(", ")} • Pulih +${recovery.toFixed(1)}%`;
+        }
     }
 
     const table = $("memberRecentAttendance");
@@ -1024,15 +1049,20 @@ function renderMemberDashboardData() {
 
     const recent = [...userAllAbsen].reverse().slice(0, 5);
     if (!recent.length) {
-        table.innerHTML = `<tr><td colspan="3" class="empty">Belum ada riwayat kehadiran tercatat.</td></tr>`;
+        table.innerHTML = `<tr><td colspan="3" class="empty">Belum ada catatan kehadiran (100%).</td></tr>`;
         return;
     }
 
     recent.forEach(item => {
+        const st = String(item.status || "Hadir").trim().toLowerCase();
+        let badgeClass = "hadir";
+        if (st === "izin" || st === "sakit") badgeClass = "izin";
+        else if (st === "alpa" || st === "tidak hadir") badgeClass = "alpa";
+
         const tr = document.createElement("tr");
         tr.innerHTML = `
             <td>${escapeHTML(item.tanggal)}</td>
-            <td><span class="badge hadir">${escapeHTML(item.status)}</span></td>
+            <td><span class="badge ${badgeClass}">${escapeHTML(item.status)}</span></td>
             <td>${escapeHTML(item.keterangan)}</td>
         `;
         table.appendChild(tr);
