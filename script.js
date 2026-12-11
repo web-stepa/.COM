@@ -26,6 +26,24 @@ function getDailyToken() {
     return `STEPA-${day}${mth}${yr}`;
 }
 
+function getTodayDateStr() {
+    const d = new Date();
+    const day = String(d.getDate()).padStart(2, "0");
+    const mth = String(d.getMonth() + 1).padStart(2, "0");
+    const yr = d.getFullYear();
+    return `${yr}-${mth}-${day}`;
+}
+
+function hasAttendedOnDate(tanggal, nama) {
+    const t = String(tanggal || "").trim();
+    const n = String(nama || "").trim().toLowerCase();
+    if (!t || !n) return false;
+    return (data.absensi || []).some(item =>
+        String(item.tanggal || "").trim() === t &&
+        String(item.nama || "").trim().toLowerCase() === n
+    );
+}
+
 function renderDailyQrCode() {
     const token = getDailyToken();
     const tokenText = $("dailyTokenText");
@@ -80,7 +98,7 @@ function showToast(message) {
     clearTimeout(window.stepaToastTimer);
     window.stepaToastTimer = setTimeout(() => {
         toast.classList.remove("show");
-    }, 3200);
+    }, 3400);
 }
 
 function openModal(id) {
@@ -135,7 +153,7 @@ function callAPI(action, params = {}) {
         const url = API_URL + "?" + queryParams.toString();
 
         if (url.length > 7500) {
-            reject(new Error("Ukuran data terlalu besar. Gunakan foto berukuran lebih kecil (< 2 MB)."));
+            reject(new Error("Ukuran foto terlalu besar. Kompres atau pilih foto < 1,5 MB."));
             return;
         }
 
@@ -275,8 +293,8 @@ function showPage(pageName) {
     const pengurus = isPengurus();
     const titles = {
         dashboard: { title: "Dashboard", subtitle: "Ringkasan kegiatan STEPA" },
-        kas: { title: "Kas & Keuangan", subtitle: "Kelola kas harian, bulanan, dan pembayaran QRIS" },
-        absensi: { title: "Absensi & Barcode", subtitle: "Absensi scan kamera belakang dan foto bukti" },
+        kas: { title: "Kas & Keuangan", subtitle: "Kelola kas harian, bulanan, donasi, dan QRIS" },
+        absensi: { title: "Absensi & Barcode", subtitle: "Absensi 1x per hari via QR code atau foto bukti" },
         anggota: { title: "Calon Anggota", subtitle: "Data calon anggota STEPA" },
         akun: {
             title: pengurus ? "Manajemen Akun" : "Akun Saya",
@@ -351,7 +369,7 @@ function setupEventListeners() {
         });
     });
 
-    // Kas & QRIS
+    // Kas, Donasi & QRIS
     const kasForm = $("kasForm");
     if (kasForm) kasForm.addEventListener("submit", handleAddKas);
 
@@ -390,7 +408,7 @@ function setupEventListeners() {
             if (!file) return;
             try {
                 await fileToBase64(file);
-                showToast("Bukti transfer siap diupload.");
+                showToast("Foto bukti pembayaran siap diupload.");
             } catch (_) {
                 showToast("Gagal membaca file bukti.");
             }
@@ -426,7 +444,7 @@ function setupEventListeners() {
             }
             populateAbsensiNames();
             if ($("absensiTanggal") && !$("absensiTanggal").value) {
-                $("absensiTanggal").value = new Date().toISOString().slice(0, 10);
+                $("absensiTanggal").value = getTodayDateStr();
             }
             openModal("absensiModal");
         });
@@ -467,6 +485,13 @@ function setupEventListeners() {
 
 /* ================= KAMERA BELAKANG SCANNER ================= */
 async function startScannerCamera() {
+    const nama = currentUser?.nama || currentUser?.username || "";
+    const today = getTodayDateStr();
+    if (nama && hasAttendedOnDate(today, nama)) {
+        showToast("Kamu sudah absen hari ini. Absen hanya bisa 1x per hari.");
+        return;
+    }
+
     openModal("scanBarcodeModal");
 
     if (typeof Html5Qrcode === "undefined") {
@@ -586,7 +611,7 @@ async function syncData() {
     }
 }
 
-/* ================= KAS & QRIS HANDLERS ================= */
+/* ================= KAS, DONASI & QRIS HANDLERS ================= */
 async function handleAddKas(event) {
     event.preventDefault();
     if (!isPengurus()) {
@@ -625,6 +650,7 @@ async function handleAddKas(event) {
 
 async function handleQrisPayment(event) {
     event.preventDefault();
+    const tipe = $("qrisTipePembayaran")?.value || "Kas";
     const nama = $("qrisNama")?.value.trim();
     const nominal = Number($("qrisNominal")?.value || 0);
     const buktiInput = $("qrisBuktiFile");
@@ -634,35 +660,28 @@ async function handleQrisPayment(event) {
         return;
     }
 
-    let buktiUrl = "";
+    if (!buktiInput || !buktiInput.files || !buktiInput.files[0]) {
+        showToast(`Wajib upload foto bukti pembayaran ${tipe.toLowerCase()} terlebih dahulu.`);
+        return;
+    }
+
     try {
-        if (buktiInput && buktiInput.files && buktiInput.files[0]) {
-            const encoded = await fileToBase64(buktiInput.files[0]);
-            const upRes = await callAPI("uploadBukti", {
-                username: currentUser.username,
-                password: currentUser.password,
-                kategori: "Kas_QRIS",
-                fileName: encoded.fileName,
-                mimeType: encoded.mimeType,
-                base64: encoded.base64
-            });
-            buktiUrl = upRes?.data?.url || "";
-        }
-
-        const ket = buktiUrl
-            ? `[Bulanan] [QRIS] Kas ${nama} | Bukti: ${buktiUrl}`
-            : `[Bulanan] [QRIS] Pembayaran Kas oleh ${nama}`;
-
-        await callAPI("addKas", {
-            jenis: "Pemasukan",
-            keterangan: ket,
-            nominal,
+        const encoded = await fileToBase64(buktiInput.files[0]);
+        await callAPI("addKasBukti", {
             username: currentUser.username,
-            password: currentUser.password
+            password: currentUser.password,
+            tipe,
+            nama,
+            nominal,
+            fileName: encoded.fileName,
+            mimeType: encoded.mimeType,
+            base64: encoded.base64
         });
 
         closeModal("qrisModal");
         event.target.reset();
+        if ($("qrisTipePembayaran")) $("qrisTipePembayaran").value = "Kas";
+
         const preview = $("qrisCustomPreview");
         const defArt = $("qrisDefaultArt");
         if (preview) {
@@ -672,9 +691,9 @@ async function handleQrisPayment(event) {
         if (defArt) defArt.style.display = "none";
 
         await loadAllData();
-        showToast("Pembayaran kas via QRIS berhasil dicatat!");
+        showToast(`${tipe} terkirim! Bukti foto tersimpan & berstatus Perlu Cek Bukti.`);
     } catch (error) {
-        showToast("Gagal mencatat pembayaran QRIS: " + error.message);
+        showToast("Gagal mencatat pembayaran: " + error.message);
     }
 }
 
@@ -716,7 +735,7 @@ function renderKas() {
             else totalKeluar += nominal;
 
             const badgeClass = jenis.toLowerCase().includes("masuk") ? "hadir" : "alpa";
-            const kategoriWaktu = ket.includes("[Bulanan]") ? "Bulanan" : "Harian";
+            const kategoriWaktu = ket.includes("[Donasi]") ? "Donasi" : (ket.includes("[Bulanan]") ? "Bulanan" : "Harian");
             const row = document.createElement("tr");
             row.innerHTML = `
                 <td>${escapeHTML(item.tanggal || "-")}</td>
@@ -750,11 +769,16 @@ async function handleAddAbsensi(event) {
         return;
     }
 
-    const tanggal = $("absensiTanggal")?.value;
+    const tanggal = $("absensiTanggal")?.value || getTodayDateStr();
     const nama = $("absensiNama")?.value;
     const status = $("absensiStatus")?.value;
     const metode = $("absensiMetode")?.value || "Manual";
     const keterangan = $("absensiKeterangan")?.value.trim() || "-";
+
+    if (hasAttendedOnDate(tanggal, nama)) {
+        showToast(`${nama} sudah tercatat absen pada ${tanggal}. Hanya boleh 1x per hari.`);
+        return;
+    }
 
     try {
         await callAPI("addAbsensi", {
@@ -778,7 +802,13 @@ async function submitBarcodeAttendance() {
     const tokenInput = $("barcodeToken")?.value.trim().toUpperCase();
     const expectedToken = getDailyToken().toUpperCase();
     const nama = currentUser?.nama || currentUser?.username || "Anggota";
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getTodayDateStr();
+
+    if (hasAttendedOnDate(today, nama)) {
+        closeModal("scanBarcodeModal");
+        showToast("Kamu sudah absen hari ini. Absen hanya bisa 1x per hari.");
+        return;
+    }
 
     if (!tokenInput) {
         showToast("Scan QR code atau masukkan token harian terlebih dahulu.");
@@ -813,7 +843,12 @@ async function handleFotoAbsensi(event) {
     const keterangan = $("fotoKeterangan")?.value.trim();
     const fileInput = $("fileBuktiAbsen");
     const nama = currentUser?.nama || currentUser?.username || "Anggota";
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getTodayDateStr();
+
+    if (hasAttendedOnDate(today, nama)) {
+        showToast("Kamu sudah absen hari ini. Absen hanya bisa 1x per hari.");
+        return;
+    }
 
     if (!fileInput || !fileInput.files || !fileInput.files[0]) {
         showToast("Pilih foto bukti terlebih dahulu.");
