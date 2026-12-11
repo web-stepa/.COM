@@ -123,11 +123,11 @@
 
                     <div class="dashboard-card-pro" onclick="showPage('kas')" style="cursor: pointer;">
                         <div class="card-top-info">
-                            <span class="card-label">Iuran Kas Anda</span>
+                            <span class="card-label">Iuran Kas & Donasi</span>
                             <div class="mini-icon-box purple">💰</div>
                         </div>
                         <div style="margin-top: 20px;">
-                            <strong id="memberKasStatus" class="big-number" style="font-size: 20px; color: var(--green);">Lancar / QRIS</strong>
+                            <strong id="memberKasStatus" class="big-number" style="font-size: 20px; color: var(--green);">Wajib Bukti Foto</strong>
                             <span class="status-text" style="color:var(--blue);">Bayar via QRIS &rarr;</span>
                         </div>
                     </div>
@@ -146,7 +146,7 @@
 
                 <div class="panel" style="margin-top: 24px;">
                     <div class="panel-header">
-                        <div><h2>Riwayat Kehadiran Latihan Anda</h2><p>Catatan kehadiran terkini pada sesi latihan.</p></div>
+                        <div><h2>Riwayat Kehadiran Latihan Anda</h2><p>Catatan kehadiran terkini pada sesi latihan (maksimal 1x per hari).</p></div>
                     </div>
                     <div class="table-container">
                         <table>
@@ -220,11 +220,11 @@
         <section id="kasPage" class="page">
             <div class="page-actions">
                 <div>
-                    <h2>Kas & Keuangan STEPA</h2>
-                    <p>Kelola pemasukan/pengeluaran harian, bulanan, serta pembayaran iuran kas via QRIS.</p>
+                    <h2>Kas, Donasi & QRIS STEPA</h2>
+                    <p>Bayar kas atau donasi wajib upload foto bukti transfer untuk dicek.</p>
                 </div>
                 <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                    <button id="payQrisBtn" class="primary-btn" style="background:var(--blue);" type="button">📱 Bayar Kas via QRIS</button>
+                    <button id="payQrisBtn" class="primary-btn" style="background:var(--blue);" type="button">📱 Bayar Kas / Donasi via QRIS</button>
                     <button id="addKasBtn" class="primary-btn pengurus-only" type="button">+ Input Keuangan Bendahara</button>
                 </div>
             </div>
@@ -259,7 +259,7 @@
             <div class="page-actions">
                 <div>
                     <h2>Absensi Calon Anggota STEPA</h2>
-                    <p>Absen cepat via QR Code dari Sekretaris atau Upload Foto Bukti.</p>
+                    <p>Absen hanya berlaku 1 kali per hari meski scan berkali-kali.</p>
                 </div>
                 <div style="display:flex; gap:10px; flex-wrap:wrap;">
                     <button id="generateBarcodeBtn" class="primary-btn pengurus-only" style="background:var(--purple);" type="button">🖨️ Buat Barcode Sesi Ini</button>
@@ -270,7 +270,7 @@
             <div class="panel" style="margin-bottom: 24px; padding: 22px; display: flex; gap: 20px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: linear-gradient(135deg, #eef4ff 0%, #f8fafc 100%); border-color: #bfdbfe;">
                 <div>
                     <h3 style="color: var(--blue-dark); font-size:16px; margin-bottom:6px;">Panel Absensi Mandiri Anggota</h3>
-                    <p style="font-size:13px; color:var(--muted);">Sekretaris menyediakan QR code & token harian. Scan kamera belakang atau kirim foto bukti latihan.</p>
+                    <p style="font-size:13px; color:var(--muted);">Scan QR code atau kirim foto bukti latihan (otomatis ditolak jika sudah absen hari ini).</p>
                 </div>
                 <div style="display:flex; gap:10px; flex-shrink:0; flex-wrap:wrap;">
                     <button class="primary-btn" type="button" onclick="startScannerCamera()">📷 Scan Barcode Sekretaris</button>
@@ -393,14 +393,14 @@
     </div>
 </div>
 
-<!-- ================= MODAL QRIS PEMBAYARAN KAS ================= -->
+<!-- ================= MODAL QRIS PEMBAYARAN KAS & DONASI ================= -->
 <div id="qrisModal" class="modal">
     <div class="modal-card" style="text-align: center;">
         <div class="modal-header">
-            <h2>Pembayaran Uang Kas via QRIS</h2>
+            <h2>Bayar Kas / Donasi via QRIS</h2>
             <button class="close-modal" data-close="qrisModal" type="button">×</button>
         </div>
-        <p style="font-size: 13px; color: var(--muted); margin-bottom: 12px;">Scan QRIS di bawah lalu unggah bukti transfer pembayaran kas Anda:</p>
+        <p style="font-size: 13px; color: var(--muted); margin-bottom: 12px;">Scan QRIS di bawah lalu <b>wajib upload foto bukti pembayaran</b> untuk dicek:</p>
 
         <div class="qris-card-box">
             <div class="qris-header-badge">QRIS NASIONAL</div>
@@ -419,16 +419,22 @@
         </div>
 
         <form id="qrisConfirmForm" style="margin-top: 12px;">
-            <label style="text-align: left;">Nama Anggota</label>
+            <label style="text-align: left;">Jenis Pembayaran</label>
+            <select id="qrisTipePembayaran" required style="margin-bottom: 10px; text-align: left;">
+                <option value="Kas">Bayar Kas</option>
+                <option value="Donasi">Donasi</option>
+            </select>
+
+            <label style="text-align: left;">Nama Anggota / Donatur</label>
             <input type="text" id="qrisNama" placeholder="Nama lengkap Anda" required style="margin-bottom: 10px; text-align: left;">
 
-            <label style="text-align: left;">Nominal Pembayaran Kas (Rp)</label>
+            <label style="text-align: left;">Nominal Pembayaran (Rp)</label>
             <input type="number" id="qrisNominal" placeholder="10000" min="1000" required style="margin-bottom: 10px; text-align: left;">
 
-            <label style="text-align: left;">Upload Bukti Transfer Pembayaran (Opsional)</label>
-            <input type="file" id="qrisBuktiFile" accept="image/*" style="padding: 6px; margin-bottom: 12px;">
+            <label style="text-align: left;">Upload Foto Bukti Pembayaran (Wajib)</label>
+            <input type="file" id="qrisBuktiFile" accept="image/*" required style="padding: 6px; margin-bottom: 12px;">
 
-            <button class="primary-btn" type="submit">Konfirmasi Pembayaran QRIS</button>
+            <button class="primary-btn" type="submit">Kirim & Catat (Menunggu Cek Bukti)</button>
         </form>
     </div>
 </div>
@@ -440,7 +446,7 @@
             <h2>QR Code Sesi Latihan Hari Ini</h2>
             <button class="close-modal" data-close="barcodeGeneratorModal" type="button">×</button>
         </div>
-        <p style="font-size: 13px; color: var(--muted); margin-bottom: 14px;">Arahkan kamera anggota ke QR code berikut (token otomatis berganti setiap hari):</p>
+        <p style="font-size: 13px; color: var(--muted); margin-bottom: 14px;">Arahkan kamera anggota ke QR code berikut (hanya berlaku 1x absen per hari):</p>
 
         <div class="barcode-display-box" style="display: inline-flex; flex-direction: column; align-items: center; gap: 10px;">
             <div id="qrcodeCanvas" style="padding: 8px; background: #ffffff; border-radius: 8px;"></div>
@@ -465,7 +471,7 @@
         <div id="reader" style="width: 100%; min-height: 180px; border-radius: 10px; overflow: hidden; margin-bottom: 12px; background: #0f172a;"></div>
 
         <div style="margin: 10px 0;">
-            <input type="text" id="barcodeToken" placeholder="Token harian (cth: STEPA-30112026)" style="text-align:center;">
+            <input type="text" id="barcodeToken" placeholder="Token harian (cth: STEPA-11122026)" style="text-align:center;">
         </div>
 
         <div style="display: flex; gap: 10px; margin-top: 15px;">
@@ -578,7 +584,7 @@
 <div id="toast" class="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="script.js?v=20261210-QRIS"></script>
+<script src="script.js?v=20261211-ONCE-PROOF"></script>
 
 </body>
 </html>
