@@ -25,6 +25,10 @@ let data = {
     absensi: []
 };
 
+function normalizeText(str) {
+    return String(str || "").trim().replace(/\s+/g, " ").toLowerCase();
+}
+
 function getDailyToken() {
     const d = new Date();
     const day = String(d.getDate()).padStart(2, "0");
@@ -41,13 +45,21 @@ function getTodayDateStr() {
     return `${yr}-${mth}-${day}`;
 }
 
+function getActiveActorName(customName = "") {
+    if (!currentUser) return customName;
+    if (!isPengurus()) {
+        return String(currentUser.nama || currentUser.username || "").trim();
+    }
+    return String(customName || currentUser.nama || currentUser.username || "").trim();
+}
+
 function hasAttendedOnDate(tanggal, nama) {
     const t = String(tanggal || "").trim();
-    const n = String(nama || "").trim().toLowerCase();
+    const n = normalizeText(nama);
     if (!t || !n) return false;
     return (data.absensi || []).some(item =>
         String(item.tanggal || "").trim() === t &&
-        String(item.nama || "").trim().toLowerCase() === n
+        normalizeText(item.nama) === n
     );
 }
 
@@ -105,7 +117,24 @@ function showToast(message) {
     clearTimeout(window.stepaToastTimer);
     window.stepaToastTimer = setTimeout(() => {
         toast.classList.remove("show");
-    }, 3400);
+    }, 3500);
+}
+
+function setFormSubmitting(formOrBtn, isSubmitting, loadingText = "Memproses...") {
+    if (!formOrBtn) return;
+    const btn = formOrBtn.matches?.("button")
+        ? formOrBtn
+        : formOrBtn.querySelector?.("button[type='submit']");
+    if (!btn) return;
+
+    if (isSubmitting) {
+        if (!btn.dataset.origText) btn.dataset.origText = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = loadingText;
+    } else {
+        btn.disabled = false;
+        if (btn.dataset.origText) btn.textContent = btn.dataset.origText;
+    }
 }
 
 function openModal(id) {
@@ -121,22 +150,76 @@ function closeModal(id) {
     if (modal) modal.classList.remove("show");
 }
 
-function fileToBase64(file) {
-    return new Promise((resolve, reject) => {
+async function fileToBase64(file, maxWidth = 1000, quality = 0.75) {
+    if (!file.type || !file.type.startsWith("image/")) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => {
+                const result = String(reader.result || "");
+                const parts = result.split(",");
+                resolve({
+                    base64: parts.length > 1 ? parts[1] : result,
+                    mimeType: file.type || "application/octet-stream",
+                    fileName: file.name || "bukti.jpg",
+                    dataUrl: result
+                });
+            };
+            reader.onerror = () => reject(new Error("Gagal membaca file."));
+            reader.readAsDataURL(file);
+        });
+    }
+
+    const dataUrl = await new Promise((resolve, reject) => {
         const reader = new FileReader();
-        reader.onload = () => {
-            const result = String(reader.result || "");
-            const parts = result.split(",");
-            resolve({
-                base64: parts.length > 1 ? parts[1] : result,
-                mimeType: file.type || "image/jpeg",
-                fileName: file.name || "bukti.jpg",
-                dataUrl: result
-            });
-        };
+        reader.onload = () => resolve(String(reader.result || ""));
         reader.onerror = () => reject(new Error("Gagal membaca file gambar."));
         reader.readAsDataURL(file);
     });
+
+    const img = await new Promise((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = () => reject(new Error("Format gambar tidak valid."));
+        image.src = dataUrl;
+    });
+
+    let width = img.width || maxWidth;
+    let height = img.height || maxWidth;
+    if (width > maxWidth) {
+        height = Math.round((height * maxWidth) / width);
+        width = maxWidth;
+    }
+
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+        const parts = dataUrl.split(",");
+        return {
+            base64: parts.length > 1 ? parts[1] : dataUrl,
+            mimeType: file.type || "image/jpeg",
+            fileName: file.name || "bukti.jpg",
+            dataUrl
+        };
+    }
+
+    ctx.drawImage(img, 0, 0, width, height);
+    let compressedUrl = canvas.toDataURL("image/jpeg", quality);
+    let q = quality;
+    while (compressedUrl.length > 6200 && q > 0.35) {
+        q -= 0.1;
+        compressedUrl = canvas.toDataURL("image/jpeg", q);
+    }
+
+    const parts = compressedUrl.split(",");
+    const baseName = (file.name || "bukti").replace(/\.[^/.]+$/, "");
+    return {
+        base64: parts.length > 1 ? parts[1] : compressedUrl,
+        mimeType: "image/jpeg",
+        fileName: `${baseName}.jpg`,
+        dataUrl: compressedUrl
+    };
 }
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -159,8 +242,8 @@ function callAPI(action, params = {}) {
         const queryParams = new URLSearchParams(cleanParams);
         const url = API_URL + "?" + queryParams.toString();
 
-        if (url.length > 7500) {
-            reject(new Error("Ukuran foto terlalu besar. Kompres atau pilih foto < 1,5 MB."));
+        if (url.length > 7600) {
+            reject(new Error("Ukuran foto terlalu besar meskipun sudah dikompres. Pilih foto beresolusi lebih kecil."));
             return;
         }
 
@@ -253,7 +336,7 @@ function updateUserInfo() {
     const nama = currentUser.nama || currentUser.username || "Pengguna";
     const role = currentUser.role || "Anggota";
 
-    const anggotaRole = String(role).trim().toLowerCase() === "anggota";
+    const anggotaRole = normalizeText(role) === "anggota";
     document.body.classList.toggle("role-anggota", anggotaRole);
     document.body.classList.toggle("role-pengurus", !anggotaRole);
 
@@ -263,7 +346,7 @@ function updateUserInfo() {
 }
 
 function isPengurus() {
-    return String(currentUser?.role || "").trim().toLowerCase() === "pengurus";
+    return normalizeText(currentUser?.role) === "pengurus";
 }
 
 function setupUserRoleUI() {
@@ -358,8 +441,13 @@ function setupEventListeners() {
     const refreshBtn = $("refreshBtn");
     if (refreshBtn) {
         refreshBtn.addEventListener("click", async () => {
-            await loadAllData();
-            showToast("Data diperbarui.");
+            setFormSubmitting(refreshBtn, true, "🔄 Memuat...");
+            try {
+                await loadAllData();
+                showToast("Data diperbarui.");
+            } finally {
+                setFormSubmitting(refreshBtn, false);
+            }
         });
     }
 
@@ -374,6 +462,19 @@ function setupEventListeners() {
         modal.addEventListener("click", e => {
             if (e.target === modal) closeModal(modal.id);
         });
+    });
+
+    // Filter Kas & Absensi
+    ["kasSearchInput", "kasFilterKategori", "kasFilterVerifikasi"].forEach(id => {
+        const el = $(id);
+        if (el) el.addEventListener("input", renderKas);
+        if (el) el.addEventListener("change", renderKas);
+    });
+
+    ["absensiSearchInput", "absensiFilterStatus"].forEach(id => {
+        const el = $(id);
+        if (el) el.addEventListener("input", renderAbsensi);
+        if (el) el.addEventListener("change", renderAbsensi);
     });
 
     // Kas, Donasi & QRIS
@@ -396,6 +497,7 @@ function setupEventListeners() {
         payQrisBtn.addEventListener("click", () => {
             if (currentUser && $("qrisNama")) {
                 $("qrisNama").value = currentUser.nama || currentUser.username || "";
+                $("qrisNama").readOnly = !isPengurus();
             }
             const preview = $("qrisCustomPreview");
             const defArt = $("qrisDefaultArt");
@@ -415,7 +517,7 @@ function setupEventListeners() {
             if (!file) return;
             try {
                 await fileToBase64(file);
-                showToast("Foto bukti pembayaran siap diupload.");
+                showToast("Foto bukti pembayaran siap diupload (otomatis dikompres).");
             } catch (_) {
                 showToast("Gagal membaca file bukti.");
             }
@@ -492,7 +594,7 @@ function setupEventListeners() {
 
 /* ================= KAMERA BELAKANG SCANNER ================= */
 async function startScannerCamera() {
-    const nama = currentUser?.nama || currentUser?.username || "";
+    const nama = getActiveActorName();
     const today = getTodayDateStr();
     if (nama && hasAttendedOnDate(today, nama)) {
         showToast("Kamu sudah absen hari ini. Absen hanya bisa 1x per hari.");
@@ -548,6 +650,7 @@ async function stopScannerCamera() {
 
 async function handleLogin(event) {
     event.preventDefault();
+    const form = event.target;
     const username = $("username")?.value.trim();
     const password = $("password")?.value.trim();
     const message = $("loginMessage");
@@ -557,6 +660,7 @@ async function handleLogin(event) {
         return;
     }
     if (message) message.textContent = "Sedang masuk...";
+    setFormSubmitting(form, true, "Sedang masuk...");
 
     try {
         const response = await callAPI("login", { username, password });
@@ -575,6 +679,8 @@ async function handleLogin(event) {
         showToast("Login berhasil! Selamat datang " + (currentUser.nama || currentUser.username));
     } catch (error) {
         if (message) message.textContent = "Login gagal: " + error.message;
+    } finally {
+        setFormSubmitting(form, false);
     }
 }
 
@@ -618,7 +724,20 @@ async function syncData() {
     }
 }
 
-/* ================= KAS, DONASI & QRIS HANDLERS ================= */
+/* ================= KAS, DONASI, BUKTI & QRIS HANDLERS ================= */
+function extractBuktiUrl(ket) {
+    const match = String(ket || "").match(/Bukti:\s*(https?:\/\/\S+)/i);
+    return match ? match[1] : "";
+}
+
+function getKasVerificationState(ket) {
+    const text = String(ket || "");
+    if (text.includes("[Terverifikasi]")) return "VERIFIED";
+    if (text.includes("[Ditolak]")) return "REJECTED";
+    if (text.includes("[Perlu Cek Bukti]")) return "PENDING";
+    return "VERIFIED";
+}
+
 async function handleAddKas(event) {
     event.preventDefault();
     if (!isPengurus()) {
@@ -626,6 +745,7 @@ async function handleAddKas(event) {
         return;
     }
 
+    const form = event.target;
     const kategoriWaktu = $("kasKategoriWaktu")?.value || "Harian";
     const jenis = $("kasJenis")?.value || "Pemasukan";
     const keteranganInput = $("kasKeterangan")?.value.trim() || "";
@@ -637,6 +757,7 @@ async function handleAddKas(event) {
     }
 
     const keterangan = `[${kategoriWaktu}] ${keteranganInput}`;
+    setFormSubmitting(form, true, "Menyimpan...");
 
     try {
         await callAPI("addKas", {
@@ -647,18 +768,21 @@ async function handleAddKas(event) {
             password: currentUser.password
         });
         closeModal("kasModal");
-        event.target.reset();
+        form.reset();
         await loadAllData();
         showToast("Transaksi kas berhasil disimpan.");
     } catch (error) {
         showToast("Gagal simpan kas: " + error.message);
+    } finally {
+        setFormSubmitting(form, false);
     }
 }
 
 async function handleQrisPayment(event) {
     event.preventDefault();
+    const form = event.target;
     const tipe = $("qrisTipePembayaran")?.value || "Kas";
-    const nama = $("qrisNama")?.value.trim();
+    const nama = getActiveActorName($("qrisNama")?.value.trim());
     const nominal = Number($("qrisNominal")?.value || 0);
     const buktiInput = $("qrisBuktiFile");
 
@@ -671,6 +795,8 @@ async function handleQrisPayment(event) {
         showToast(`Wajib upload foto bukti pembayaran ${tipe.toLowerCase()} terlebih dahulu.`);
         return;
     }
+
+    setFormSubmitting(form, true, "Mengupload Bukti...");
 
     try {
         const encoded = await fileToBase64(buktiInput.files[0]);
@@ -686,7 +812,7 @@ async function handleQrisPayment(event) {
         });
 
         closeModal("qrisModal");
-        event.target.reset();
+        form.reset();
         if ($("qrisTipePembayaran")) $("qrisTipePembayaran").value = "Kas";
 
         const preview = $("qrisCustomPreview");
@@ -701,6 +827,30 @@ async function handleQrisPayment(event) {
         showToast(`${tipe} terkirim! Bukti foto tersimpan & berstatus Perlu Cek Bukti.`);
     } catch (error) {
         showToast("Gagal mencatat pembayaran: " + error.message);
+    } finally {
+        setFormSubmitting(form, false);
+    }
+}
+
+async function verifyKasItem(id, keputusan) {
+    if (!isPengurus()) {
+        showToast("Hanya pengurus.");
+        return;
+    }
+    const label = keputusan === "setuju" ? "menyetujui/memverifikasi" : "menolak";
+    if (!confirm(`Yakin ${label} bukti transaksi ini?`)) return;
+
+    try {
+        await callAPI("verifyKas", {
+            id,
+            keputusan,
+            username: currentUser.username,
+            password: currentUser.password
+        });
+        await loadAllData();
+        showToast(keputusan === "setuju" ? "Bukti transaksi diverifikasi!" : "Bukti transaksi ditolak.");
+    } catch (error) {
+        showToast("Gagal memverifikasi: " + error.message);
     }
 }
 
@@ -728,43 +878,87 @@ function renderKas() {
     if (!table) return;
     table.innerHTML = "";
 
-    let totalMasuk = 0;
-    let totalKeluar = 0;
+    let totalMasukSah = 0;
+    let totalKeluarSah = 0;
+    let totalPending = 0;
 
-    if (!data.kas || data.kas.length === 0) {
-        table.innerHTML = `<tr><td colspan="6" class="empty">Belum ada catatan kas.</td></tr>`;
+    const allKas = data.kas || [];
+    allKas.forEach(item => {
+        const jenis = String(item.jenis || "Pemasukan");
+        const nominal = Number(item.nominal) || 0;
+        const ket = String(item.keterangan || "-");
+        const verState = getKasVerificationState(ket);
+
+        if (verState === "PENDING") {
+            totalPending += nominal;
+        } else if (verState === "VERIFIED") {
+            if (jenis.toLowerCase().includes("masuk")) totalMasukSah += nominal;
+            else totalKeluarSah += nominal;
+        }
+    });
+
+    const saldoSah = totalMasukSah - totalKeluarSah;
+    if ($("kasMasuk")) $("kasMasuk").textContent = formatRupiah(totalMasukSah);
+    if ($("kasKeluar")) $("kasKeluar").textContent = formatRupiah(totalKeluarSah);
+    if ($("kasSaldo")) $("kasSaldo").textContent = formatRupiah(saldoSah);
+    if ($("kasPending")) $("kasPending").textContent = formatRupiah(totalPending);
+    if ($("statMasuk")) $("statMasuk").textContent = formatRupiah(totalMasukSah);
+    if ($("statKeluar")) $("statKeluar").textContent = formatRupiah(totalKeluarSah);
+    if ($("statSaldo")) $("statSaldo").textContent = formatRupiah(saldoSah);
+
+    const searchQ = normalizeText($("kasSearchInput")?.value || "");
+    const filterKat = $("kasFilterKategori")?.value || "ALL";
+    const filterVer = $("kasFilterVerifikasi")?.value || "ALL";
+
+    const filtered = allKas.filter(item => {
+        const ket = String(item.keterangan || "-");
+        const kategoriWaktu = ket.includes("[Donasi]") ? "Donasi" : (ket.includes("[Bulanan]") ? "Bulanan" : "Harian");
+        const verState = getKasVerificationState(ket);
+
+        if (filterKat !== "ALL" && kategoriWaktu !== filterKat) return false;
+        if (filterVer !== "ALL" && verState !== filterVer) return false;
+        if (searchQ && !normalizeText(`${item.tanggal} ${kategoriWaktu} ${item.jenis} ${ket} ${item.nominal}`).includes(searchQ)) {
+            return false;
+        }
+        return true;
+    });
+
+    if (filtered.length === 0) {
+        table.innerHTML = `<tr><td colspan="6" class="empty">Tidak ada catatan kas yang cocok.</td></tr>`;
     } else {
-        data.kas.forEach(item => {
+        filtered.forEach(item => {
             const jenis = item.jenis || "Pemasukan";
             const nominal = Number(item.nominal) || 0;
             const ket = String(item.keterangan || "-");
-            if (jenis.toLowerCase().includes("masuk")) totalMasuk += nominal;
-            else totalKeluar += nominal;
-
-            const badgeClass = jenis.toLowerCase().includes("masuk") ? "hadir" : "alpa";
+            const verState = getKasVerificationState(ket);
+            const buktiUrl = extractBuktiUrl(ket);
+            const badgeClass = verState === "REJECTED" ? "alpa" : (jenis.toLowerCase().includes("masuk") ? "hadir" : "alpa");
             const kategoriWaktu = ket.includes("[Donasi]") ? "Donasi" : (ket.includes("[Bulanan]") ? "Bulanan" : "Harian");
+
+            const actionsHtml = isPengurus()
+                ? `<div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    ${buktiUrl ? `<a class="small-btn" href="${escapeHTML(buktiUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">Bukti</a>` : ""}
+                    ${verState === "PENDING" ? `
+                        <button class="small-btn" type="button" style="background:var(--green);color:#fff;" onclick="verifyKasItem('${escapeHTML(item.id)}','setuju')">Setujui</button>
+                        <button class="small-btn danger-btn" type="button" onclick="verifyKasItem('${escapeHTML(item.id)}','tolak')">Tolak</button>
+                    ` : ""}
+                    <button class="small-btn danger-btn" type="button" onclick="deleteKas('${escapeHTML(item.id)}')">Hapus</button>
+                   </div>`
+                : "";
+
             const row = document.createElement("tr");
             row.innerHTML = `
                 <td>${escapeHTML(item.tanggal || "-")}</td>
                 <td><b>${escapeHTML(kategoriWaktu)}</b></td>
-                <td><span class="badge ${badgeClass}">${escapeHTML(jenis)}</span></td>
+                <td><span class="badge ${badgeClass}">${escapeHTML(verState === "PENDING" ? "Cek Bukti" : verState === "REJECTED" ? "Ditolak" : jenis)}</span></td>
                 <td>${escapeHTML(ket)}</td>
                 <td>${formatRupiah(nominal)}</td>
-                <td class="pengurus-only">
-                    ${isPengurus() ? `<button class="small-btn danger-btn" type="button" onclick="deleteKas('${escapeHTML(item.id)}')">Hapus</button>` : ""}
-                </td>
+                <td class="pengurus-only">${actionsHtml}</td>
             `;
             table.appendChild(row);
         });
     }
 
-    const saldo = totalMasuk - totalKeluar;
-    if ($("kasMasuk")) $("kasMasuk").textContent = formatRupiah(totalMasuk);
-    if ($("kasKeluar")) $("kasKeluar").textContent = formatRupiah(totalKeluar);
-    if ($("kasSaldo")) $("kasSaldo").textContent = formatRupiah(saldo);
-    if ($("statMasuk")) $("statMasuk").textContent = formatRupiah(totalMasuk);
-    if ($("statKeluar")) $("statKeluar").textContent = formatRupiah(totalKeluar);
-    if ($("statSaldo")) $("statSaldo").textContent = formatRupiah(saldo);
     setupUserRoleUI();
 }
 
@@ -776,6 +970,7 @@ async function handleAddAbsensi(event) {
         return;
     }
 
+    const form = event.target;
     const tanggal = $("absensiTanggal")?.value || getTodayDateStr();
     const nama = $("absensiNama")?.value;
     const status = $("absensiStatus")?.value;
@@ -787,6 +982,8 @@ async function handleAddAbsensi(event) {
         return;
     }
 
+    setFormSubmitting(form, true, "Menyimpan...");
+
     try {
         await callAPI("addAbsensi", {
             tanggal,
@@ -797,18 +994,20 @@ async function handleAddAbsensi(event) {
             password: currentUser.password
         });
         closeModal("absensiModal");
-        event.target.reset();
+        form.reset();
         await loadAllData();
         showToast("Absensi berhasil dicatat.");
     } catch (error) {
         showToast("Gagal simpan absensi: " + error.message);
+    } finally {
+        setFormSubmitting(form, false);
     }
 }
 
 async function submitBarcodeAttendance() {
     const tokenInput = $("barcodeToken")?.value.trim().toUpperCase();
     const expectedToken = getDailyToken().toUpperCase();
-    const nama = currentUser?.nama || currentUser?.username || "Anggota";
+    const nama = getActiveActorName();
     const today = getTodayDateStr();
 
     if (hasAttendedOnDate(today, nama)) {
@@ -847,9 +1046,10 @@ async function submitBarcodeAttendance() {
 
 async function handleFotoAbsensi(event) {
     event.preventDefault();
+    const form = event.target;
     const keterangan = $("fotoKeterangan")?.value.trim();
     const fileInput = $("fileBuktiAbsen");
-    const nama = currentUser?.nama || currentUser?.username || "Anggota";
+    const nama = getActiveActorName();
     const today = getTodayDateStr();
 
     if (hasAttendedOnDate(today, nama)) {
@@ -861,6 +1061,8 @@ async function handleFotoAbsensi(event) {
         showToast("Pilih foto bukti terlebih dahulu.");
         return;
     }
+
+    setFormSubmitting(form, true, "Mengupload Foto...");
 
     try {
         const encoded = await fileToBase64(fileInput.files[0]);
@@ -888,11 +1090,13 @@ async function handleFotoAbsensi(event) {
         });
 
         closeModal("fotoAbsensiModal");
-        event.target.reset();
+        form.reset();
         await loadAllData();
         showToast("Absensi foto bukti berhasil dikirim!");
     } catch (error) {
         showToast("Gagal mengirim absensi foto: " + error.message);
+    } finally {
+        setFormSubmitting(form, false);
     }
 }
 
@@ -920,17 +1124,33 @@ function renderAbsensi() {
     if (!table) return;
     table.innerHTML = "";
 
-    if (!data.absensi || data.absensi.length === 0) {
-        table.innerHTML = `<tr><td colspan="6" class="empty">Belum ada catatan absensi.</td></tr>`;
+    const searchQ = normalizeText($("absensiSearchInput")?.value || "");
+    const filterStatus = normalizeText($("absensiFilterStatus")?.value || "ALL");
+
+    const filtered = (data.absensi || []).filter(item => {
+        const stNorm = normalizeText(item.status || "Hadir");
+        if (filterStatus !== "all") {
+            if (filterStatus === "alpa" && stNorm !== "alpa" && stNorm !== "alfa") return false;
+            else if (filterStatus !== "alpa" && stNorm !== filterStatus) return false;
+        }
+        if (searchQ && !normalizeText(`${item.tanggal} ${item.nama} ${item.status} ${item.keterangan}`).includes(searchQ)) {
+            return false;
+        }
+        return true;
+    });
+
+    if (filtered.length === 0) {
+        table.innerHTML = `<tr><td colspan="6" class="empty">Tidak ada catatan absensi yang cocok.</td></tr>`;
         return;
     }
 
-    data.absensi.forEach(item => {
+    filtered.forEach(item => {
         const status = String(item.status || "Hadir");
+        const stNorm = normalizeText(status);
         const ket = String(item.keterangan || "-");
         let badgeClass = "hadir";
-        if (status.toLowerCase() === "izin" || status.toLowerCase() === "sakit") badgeClass = "izin";
-        else if (status.toLowerCase() === "alpa") badgeClass = "alpa";
+        if (stNorm === "izin" || stNorm === "sakit") badgeClass = "izin";
+        else if (stNorm === "alpa" || stNorm === "alfa") badgeClass = "alpa";
 
         let metode = "Manual";
         if (ket.includes("[Barcode]")) metode = "Barcode";
@@ -998,9 +1218,9 @@ function renderMemberDashboardData() {
         $("memberToday").textContent = `${hari[today.getDay()]}, ${String(today.getDate()).padStart(2, "0")} ${bulan[today.getMonth()]} ${today.getFullYear()}`;
     }
 
-    const curNama = String(currentUser.nama || currentUser.username || "").trim().toLowerCase();
+    const candidates = new Set([normalizeText(currentUser.nama), normalizeText(currentUser.username)].filter(Boolean));
     const userAllAbsen = (data.absensi || []).filter(item =>
-        String(item.nama || "").trim().toLowerCase() === curNama
+        candidates.has(normalizeText(item.nama))
     );
 
     let totalHadir = 0;
@@ -1009,10 +1229,10 @@ function renderMemberDashboardData() {
     let rawPenalty = 0;
 
     userAllAbsen.forEach(item => {
-        const st = String(item.status || "").trim().toLowerCase();
+        const st = normalizeText(item.status);
         if (st === "hadir") {
             totalHadir += 1;
-        } else if (st === "alpa" || st === "tidak hadir") {
+        } else if (st === "alpa" || st === "alfa" || st === "tidak hadir") {
             totalAlpa += 1;
             rawPenalty += PENALTY_ALPA;
         } else if (st === "izin" || st === "sakit") {
@@ -1030,7 +1250,10 @@ function renderMemberDashboardData() {
     if ($("attendanceCircle")) {
         $("attendanceCircle").style.setProperty("--attendance-progress", `${percentage * 3.6}deg`);
     }
-    if ($("memberHadirCount")) $("memberHadirCount").textContent = `${totalHadir} Hari`;
+    if ($("memberHadirCount")) $("memberHadirCount").textContent = `${totalHadir} Hari Hadir`;
+    if ($("memberRekapDetail")) {
+        $("memberRekapDetail").textContent = `${totalSakitIzin} Sakit/Izin • ${totalAlpa} Alpa`;
+    }
 
     if ($("memberAttendanceLabel")) {
         if (rawPenalty === 0) {
@@ -1054,10 +1277,10 @@ function renderMemberDashboardData() {
     }
 
     recent.forEach(item => {
-        const st = String(item.status || "Hadir").trim().toLowerCase();
+        const st = normalizeText(item.status || "Hadir");
         let badgeClass = "hadir";
         if (st === "izin" || st === "sakit") badgeClass = "izin";
-        else if (st === "alpa" || st === "tidak hadir") badgeClass = "alpa";
+        else if (st === "alpa" || st === "alfa" || st === "tidak hadir") badgeClass = "alpa";
 
         const tr = document.createElement("tr");
         tr.innerHTML = `
@@ -1111,7 +1334,7 @@ function renderAnggota() {
     }
     data.anggota.forEach((item, index) => {
         const status = item.status || "Aktif";
-        const badgeClass = String(status).toLowerCase().includes("jarang") ? "izin" : "hadir";
+        const badgeClass = normalizeText(status).includes("jarang") ? "izin" : "hadir";
         const row = document.createElement("tr");
         row.innerHTML = `
             <td>${index + 1}</td>
@@ -1204,12 +1427,15 @@ async function saveUser(event) {
         showToast("Hanya pengurus.");
         return;
     }
+    const form = event.target;
     const oldU = $("editOldUsername").value.trim();
     const u = $("accountUsername").value.trim();
     const p = $("accountPassword").value;
     const n = $("accountNama").value.trim();
     const r = $("accountRole").value;
     const a = $("accountAktif").value;
+
+    setFormSubmitting(form, true, "Menyimpan...");
 
     try {
         if (oldU) {
@@ -1233,11 +1459,13 @@ async function saveUser(event) {
             });
         }
         closeModal("userModal");
-        event.target.reset();
+        form.reset();
         await loadUsers();
         showToast("Akun berhasil disimpan.");
     } catch (e) {
         showToast("Gagal: " + e.message);
+    } finally {
+        setFormSubmitting(form, false);
     }
 }
 
@@ -1261,8 +1489,12 @@ async function deleteUserAccount(username) {
 
 async function changeMyPassword(event) {
     event.preventDefault();
+    const form = event.target;
     const oldP = $("oldPasswordAccount").value;
     const newP = $("newPasswordAccount").value;
+
+    setFormSubmitting(form, true, "Menyimpan...");
+
     try {
         await callAPI("changePassword", {
             ...accountAuthParams(),
@@ -1271,10 +1503,12 @@ async function changeMyPassword(event) {
         });
         currentUser.password = newP;
         localStorage.setItem("stepa_user", JSON.stringify(currentUser));
-        event.target.reset();
+        form.reset();
         showToast("Password berhasil diubah.");
     } catch (e) {
         showToast("Gagal ubah password: " + e.message);
+    } finally {
+        setFormSubmitting(form, false);
     }
 }
 
@@ -1312,6 +1546,7 @@ function setupUploadFeature() {
         e.preventDefault();
         const file = fileInput.files?.[0];
         if (!file) return;
+        setFormSubmitting(form, true, "Mengupload...");
         try {
             const rows = await readAnggotaFile(file);
             if (!rows.length) {
@@ -1329,6 +1564,8 @@ function setupUploadFeature() {
             showToast(`Upload ${rows.length} data anggota berhasil!`);
         } catch (err) {
             showToast("Gagal upload: " + err.message);
+        } finally {
+            setFormSubmitting(form, false);
         }
     });
 }
@@ -1377,6 +1614,7 @@ function renderUploadPreview(rows) {
 }
 
 window.deleteKas = deleteKas;
+window.verifyKasItem = verifyKasItem;
 window.deleteAbsensi = deleteAbsensi;
 window.deleteUserAccount = deleteUserAccount;
 window.showPage = showPage;
