@@ -6,6 +6,8 @@
 const API_URL =
     "https://script.google.com/macros/s/AKfycbx6T3EIg5wWCBdkvsYByYwAmyhHfn3zPBrjsQ73HFWGkwhrfwiUYt3Nno1unDKNRDX0PQ/exec";
 
+const QRIS_IMAGE_SRC = "qris-stepa.jpg";
+
 let currentUser = null;
 let html5QrCode = null;
 let isScannerRunning = false;
@@ -370,6 +372,13 @@ function setupEventListeners() {
             if (currentUser && $("qrisNama")) {
                 $("qrisNama").value = currentUser.nama || currentUser.username || "";
             }
+            const preview = $("qrisCustomPreview");
+            const defArt = $("qrisDefaultArt");
+            if (preview) {
+                preview.src = QRIS_IMAGE_SRC;
+                preview.style.display = "block";
+            }
+            if (defArt) defArt.style.display = "none";
             openModal("qrisModal");
         });
     }
@@ -378,16 +387,12 @@ function setupEventListeners() {
     if (qrisBuktiFile) {
         qrisBuktiFile.addEventListener("change", async () => {
             const file = qrisBuktiFile.files?.[0];
-            const preview = $("qrisCustomPreview");
-            const defArt = $("qrisDefaultArt");
-            if (!file || !preview) return;
+            if (!file) return;
             try {
-                const encoded = await fileToBase64(file);
-                preview.src = encoded.dataUrl;
-                preview.style.display = "block";
-                if (defArt) defArt.style.display = "none";
+                await fileToBase64(file);
+                showToast("Bukti transfer siap diupload.");
             } catch (_) {
-                showToast("Gagal memuat preview gambar.");
+                showToast("Gagal membaca file bukti.");
             }
         });
     }
@@ -661,10 +666,10 @@ async function handleQrisPayment(event) {
         const preview = $("qrisCustomPreview");
         const defArt = $("qrisDefaultArt");
         if (preview) {
-            preview.src = "";
-            preview.style.display = "none";
+            preview.src = QRIS_IMAGE_SRC;
+            preview.style.display = "block";
         }
-        if (defArt) defArt.style.display = "grid";
+        if (defArt) defArt.style.display = "none";
 
         await loadAllData();
         showToast("Pembayaran kas via QRIS berhasil dicatat!");
@@ -1318,5 +1323,3 @@ window.submitBarcodeAttendance = submitBarcodeAttendance;
 window.startScannerCamera = startScannerCamera;
 window.stopScannerCamera = stopScannerCamera;
 window.renderDailyQrCode = renderDailyQrCode;
-
-h
