@@ -13,7 +13,7 @@ const QRIS_IMAGE_SRC = "qris-stepa.jpg";
 // - Setiap Hadir membantu memulihkan potongan bertahap (maksimal kembali 100%)
 const PENALTY_ALPA = 3;
 const PENALTY_SAKIT_IZIN = 1;
-const RECOVERY_PER_HADIR = 0.5;
+const RECOVERY_PER_HADIR = 0;
 
 let currentUser = null;
 let html5QrCode = null;
