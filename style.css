@@ -459,3 +459,23 @@ body.role-pengurus #pengurusDashboard { display: block !important; }
         padding-bottom: calc(24px + env(safe-area-inset-bottom));
     }
 }
+
+@media (max-width: 768px) {
+    .nav-item,
+    .primary-btn,
+    .small-btn,
+    .refresh-btn {
+        -webkit-tap-highlight-color: transparent;
+        touch-action: manipulation;
+    }
+
+    .primary-btn:active,
+    .nav-item:active,
+    .small-btn:active {
+        transform: scale(0.97);
+    }
+
+    .main {
+        padding-bottom: calc(24px + env(safe-area-inset-bottom));
+    }
+}
