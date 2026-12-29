@@ -150,6 +150,44 @@ function closeModal(id) {
     if (modal) modal.classList.remove("show");
 }
 
+function setupMobileBottomSheetSwipe() {
+    let startY = 0;
+    let currentCard = null;
+    let deltaY = 0;
+
+    document.addEventListener("touchstart", (e) => {
+        if (window.innerWidth > 700) return;
+        const card = e.target.closest(".modal.show .modal-card");
+        if (!card || card.scrollTop > 0) return;
+        currentCard = card;
+        startY = e.touches[0].clientY;
+        deltaY = 0;
+        card.style.transition = "none";
+    }, { passive: true });
+
+    document.addEventListener("touchmove", (e) => {
+        if (!currentCard) return;
+        deltaY = e.touches[0].clientY - startY;
+        if (deltaY > 0) {
+            currentCard.style.transform = `translateY(${Math.min(deltaY, 260)}px)`;
+        }
+    }, { passive: true });
+
+    document.addEventListener("touchend", () => {
+        if (!currentCard) return;
+        const card = currentCard;
+        const modal = card.closest(".modal");
+        card.style.transition = "";
+        card.style.transform = "";
+
+        if (deltaY > 110 && modal) {
+            closeModal(modal.id);
+        }
+        currentCard = null;
+        deltaY = 0;
+    });
+}
+
 async function fileToBase64(file, maxWidth = 1000, quality = 0.75) {
     if (!file.type || !file.type.startsWith("image/")) {
         return new Promise((resolve, reject) => {
@@ -225,6 +263,7 @@ async function fileToBase64(file, maxWidth = 1000, quality = 0.75) {
 document.addEventListener("DOMContentLoaded", () => {
     setupEventListeners();
     setupUploadFeature();
+    setupMobileBottomSheetSwipe();
     checkSession();
     renderDailyQrCode();
 });
