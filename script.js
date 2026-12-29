@@ -6,7 +6,7 @@
 const API_URL =
     "https://script.google.com/macros/s/AKfycbx6T3EIg5wWCBdkvsYByYwAmyhHfn3zPBrjsQ73HFWGkwhrfwiUYt3Nno1unDKNRDX0PQ/exec";
 
-const QRIS_IMAGE_SRC = "qris-stepa.jpg";
+const QRIS_IMAGE_SRC = "qris-stepa.jpg?v=20261229";
 
 // Aturan kehadiran sampai akhir sertijab:
 // - Mulai 100%, dipotong ringan saat tidak hadir (Alpa lebih besar dari Sakit/Izin)
@@ -139,7 +139,14 @@ function setFormSubmitting(formOrBtn, isSubmitting, loadingText = "Memproses..."
 
 function openModal(id) {
     const modal = $(id);
-    if (modal) modal.classList.add("show");
+    if (!modal) return;
+    const card = modal.querySelector(".modal-card");
+    if (card) {
+        card.style.transition = "";
+        card.style.transform = "";
+    }
+    modal.classList.add("show");
+    document.body.style.overflow = "hidden";
 }
 
 function closeModal(id) {
@@ -147,7 +154,18 @@ function closeModal(id) {
         stopScannerCamera();
     }
     const modal = $(id);
-    if (modal) modal.classList.remove("show");
+    if (modal) {
+        const card = modal.querySelector(".modal-card");
+        if (card) {
+            card.style.transition = "";
+            card.style.transform = "";
+        }
+        modal.classList.remove("show");
+    }
+    const anyOpen = document.querySelector(".modal.show");
+    if (!anyOpen) {
+        document.body.style.overflow = "";
+    }
 }
 
 function setupMobileBottomSheetSwipe() {
@@ -157,6 +175,7 @@ function setupMobileBottomSheetSwipe() {
 
     document.addEventListener("touchstart", (e) => {
         if (window.innerWidth > 700) return;
+        if (e.target.closest("button, input, select, textarea, a, label")) return;
         const card = e.target.closest(".modal.show .modal-card");
         if (!card || card.scrollTop > 0) return;
         currentCard = card;
@@ -503,7 +522,6 @@ function setupEventListeners() {
         });
     });
 
-    // Filter Kas & Absensi
     ["kasSearchInput", "kasFilterKategori", "kasFilterVerifikasi"].forEach(id => {
         const el = $(id);
         if (el) el.addEventListener("input", renderKas);
@@ -516,7 +534,6 @@ function setupEventListeners() {
         if (el) el.addEventListener("change", renderAbsensi);
     });
 
-    // Kas, Donasi & QRIS
     const kasForm = $("kasForm");
     if (kasForm) kasForm.addEventListener("submit", handleAddKas);
 
@@ -566,7 +583,6 @@ function setupEventListeners() {
     const qrisConfirmForm = $("qrisConfirmForm");
     if (qrisConfirmForm) qrisConfirmForm.addEventListener("submit", handleQrisPayment);
 
-    // QR Code Generator Sekretaris
     const generateBarcodeBtn = $("generateBarcodeBtn");
     if (generateBarcodeBtn) {
         generateBarcodeBtn.addEventListener("click", () => {
@@ -579,7 +595,6 @@ function setupEventListeners() {
         });
     }
 
-    // Absensi
     const absensiForm = $("absensiForm");
     if (absensiForm) absensiForm.addEventListener("submit", handleAddAbsensi);
 
@@ -601,7 +616,6 @@ function setupEventListeners() {
     const fotoAbsensiForm = $("fotoAbsensiForm");
     if (fotoAbsensiForm) fotoAbsensiForm.addEventListener("submit", handleFotoAbsensi);
 
-    // Manajemen Akun & Ganti Password Sendiri
     const addUserBtn = $("addUserBtn");
     if (addUserBtn) {
         addUserBtn.addEventListener("click", () => {
@@ -1258,6 +1272,12 @@ function renderMemberDashboardData() {
     }
 
     const candidates = new Set([normalizeText(currentUser.nama), normalizeText(currentUser.username)].filter(Boolean));
+    const matchedAnggota = (data.anggota || []).find(item => candidates.has(normalizeText(item.nama)));
+    if ($("memberCohortBadge")) {
+        const kelas = matchedAnggota?.kelas ? ` • ${matchedAnggota.kelas}` : " • Lintas Kelas & Jurusan";
+        $("memberCohortBadge").textContent = `🏛️ STEPA${kelas}`;
+    }
+
     const userAllAbsen = (data.absensi || []).filter(item =>
         candidates.has(normalizeText(item.nama))
     );
