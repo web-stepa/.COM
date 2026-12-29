@@ -399,10 +399,35 @@ body.role-pengurus #pengurusDashboard { display: block !important; }
 
 @media (max-width: 700px) {
     .app { display: block; }
-    .sidebar { position: relative; width: 100%; height: auto; padding: 16px; }
+    .sidebar {
+        position: relative;
+        width: 100%;
+        height: auto;
+        padding: 12px 14px;
+        gap: 8px;
+    }
+    .brand { margin-bottom: 4px; }
     nav { flex-direction: row; overflow-x: auto; gap: 6px; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
     .nav-item { width: auto; min-width: max-content; padding: 8px 12px; }
+    .sidebar-bottom {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-top: 6px;
+    }
+    .user-box {
+        flex: 1;
+        margin-bottom: 0;
+        padding: 8px 10px;
+    }
+    .logout-btn {
+        width: auto;
+        padding: 8px 12px;
+        white-space: nowrap;
+    }
     .main { width: 100%; margin-left: 0; padding: 16px; padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+    .dashboard-header-flex h2 { font-size: 22px; line-height: 1.2; }
     .stats-grid, .member-dashboard-grid-4 { grid-template-columns: 1fr; }
     .kas-summary { grid-template-columns: 1fr; }
 
